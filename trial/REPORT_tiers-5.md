@@ -1,4 +1,4 @@
-Status: partial
+Status: complete
 
 # Tiers on `base/m4b-done-6` (7a4dc36) against b67fd9d9
 
@@ -8,7 +8,7 @@ Status: partial
 - **No RuboCop growth.** 93 offenses on each side over the changed files, and no file and cop count differs.
 - **Master has 7 example names the branch lacks:** 3 unit examples renamed or removed with their guidance text, and 4 contract "meets its target" examples whose targets were dropped from rows that now pass. No example became pending.
 - **Coverage of the changed files does not fall.** Units and integration reach 96.9% of lines and 88.7% of branches on master, 97.3% and 90.2% on the branch. Apart from load guards of new constants, every unreached line and branch listed below was last written before this branch (by `git blame`).
-- The system tier, run only to complete the coverage answer, was still running at this push.
+- **System tier**, run on the branch only to complete the coverage answer: 499 examples, 0 failures, 42 pending.
 
 ## Counts
 
@@ -20,6 +20,7 @@ Examples / failures / pending.
 | `plugins/fff` | 82 / 0 / 0 | 82 / 0 / 0 |
 | `rspec spec/integration` (gcc-14) | 1167 / 0 / 15 | 1167 / 0 / 15 |
 | `rake specs:contract:parallel` (4 processes) | 2464 / 0 / 218 | 2555 / 0 / 214 |
+| `rake specs:system:parallel` | not run | 499 / 0 / 42 |
 
 Added on the branch: 191 unit examples and 95 contract examples.
 
@@ -114,14 +115,14 @@ SimpleCov with `enable_coverage :branch` added to each scratch worktree's `.simp
 | changed files total | 1616/1668 (96.9%) | 1903/1955 (97.3%) | 574/647 (88.7%) | 712/789 (90.2%) |
 | all of lib+bin+plugins loaded | 19044/19623 (97.0%) | 19331/19910 (97.1%) | 6238/6997 (89.2%) | 6377/7139 (89.3%) |
 
-### With the contract tier added
+### All four tiers (system run on the branch only)
 
 | File | master lines | branch lines | master branches | branch branches |
 |---|---|---|---|---|
 | lib/ceedling/diagnostics/header_collision_guidance.rb | 15/15 (100.0%) | 15/15 (100.0%) | - | 2/2 (100.0%) |
 | lib/ceedling/diagnostics/header_collision_specialist.rb | 65/65 (100.0%) | 85/85 (100.0%) | 16/16 (100.0%) | 22/22 (100.0%) |
 | lib/ceedling/filesystem/file_wrapper.rb | - | - | - | - |
-| lib/ceedling/generators/generator.rb | 161/178 (90.4%) | 161/178 (90.4%) | 34/37 (91.9%) | 34/37 (91.9%) |
+| lib/ceedling/generators/generator.rb | 161/178 (90.4%) | 172/178 (96.6%) | 34/37 (91.9%) | 35/37 (94.6%) |
 | lib/ceedling/generators/generator_partials.rb | 152/152 (100.0%) | 194/194 (100.0%) | 71/81 (87.7%) | 85/95 (89.5%) |
 | lib/ceedling/generators/partial_header_writer.rb | 38/38 (100.0%) | 54/54 (100.0%) | 14/14 (100.0%) | 24/24 (100.0%) |
 | lib/ceedling/partials/include_groups.rb | 11/11 (100.0%) | 13/13 (100.0%) | 1/2 (50.0%) | 3/4 (75.0%) |
@@ -131,18 +132,18 @@ SimpleCov with `enable_coverage :branch` added to each scratch worktree's `.simp
 | lib/ceedling/partials/withheld_include.rb | - | 7/7 (100.0%) | - | - |
 | lib/ceedling/release_invoker/release_build_executor.rb | 86/86 (100.0%) | 87/87 (100.0%) | 35/36 (97.2%) | 35/36 (97.2%) |
 | lib/ceedling/test_invoker/partials_manager.rb | 128/128 (100.0%) | 137/137 (100.0%) | 45/48 (93.8%) | 51/54 (94.4%) |
-| lib/ceedling/test_invoker/test_build_executor.rb | 401/401 (100.0%) | 446/446 (100.0%) | 131/136 (96.3%) | 155/160 (96.9%) |
-| lib/ceedling/test_invoker/test_build_planner.rb | 159/159 (100.0%) | 167/167 (100.0%) | 38/40 (95.0%) | 44/46 (95.7%) |
-| changed files total | 1649/1668 (98.9%) | 1936/1955 (99.0%) | 583/647 (90.1%) | 721/789 (91.4%) |
-| all of lib+bin+plugins loaded | 19621/20123 (97.5%) | 19981/20410 (97.9%) | 6361/7099 (89.6%) | 6528/7241 (90.2%) |
+| lib/ceedling/test_invoker/test_build_executor.rb | 401/401 (100.0%) | 446/446 (100.0%) | 131/136 (96.3%) | 156/160 (97.5%) |
+| lib/ceedling/test_invoker/test_build_planner.rb | 159/159 (100.0%) | 167/167 (100.0%) | 38/40 (95.0%) | 45/46 (97.8%) |
+| changed files total | 1649/1668 (98.9%) | 1947/1955 (99.6%) | 583/647 (90.1%) | 724/789 (91.8%) |
+| all of lib+bin+plugins loaded | 19621/20123 (97.5%) | 20208/20410 (99.0%) | 6361/7099 (89.6%) | 6643/7241 (91.7%) |
 
-
+The master columns here lack the system tier, so compare them with care.
 
 `lib/ceedling/filesystem/file_wrapper.rb` shows `-` because `.simplecov` skips `_wrapper` files. The branch adds `FileWrapper.generate_partial_macro` there. `spec/units/filesystem/file_wrapper_spec.rb` has a `describe` for it.
 
 ### Lines and branches of the changed files that no spec reaches, on the branch
 
-From units, integration and contract together. Line numbers are the branch's.
+From units, integration, contract and system together. Line numbers are the branch's.
 
 #### `lib/ceedling/generators/generator.rb`
 
@@ -150,21 +151,9 @@ From units, integration and contract together. Line numbers are the branch's.
 - line 142: `msg = "Could not find test runner generator for #{test_filepath}"`
 - line 143: `raise CeedlingException.new( msg )`
 - line 161: `raise( ex, "Unity Runner Generator >> #{ex.message}", ex.backtrace )`
-- line 257: `shell_result = {}`
-- line 259: `arg_hash = { :tool => tool,`
-- line 272: `@plugin_manager.pre_compile_execute(arg_hash)`
-- line 274: `msg = String(msg)`
-- line 279: `) if msg.empty?`
-- line 280: `@loginator.log( msg )`
-- line 283: `@tool_executor.build_command_line(`
-- line 297: `shell_result = @tool_executor.exec( command )`
 - line 299: `shell_result = ex.shell_result`
 - line 300: `raise ex`
-- line 302: `arg_hash[:shell_command] = command[:line]`
-- line 303: `arg_hash[:shell_result] = shell_result`
-- line 304: `@plugin_manager.post_compile_execute(arg_hash)`
 - line 142, then of if (col 6-40): `msg = "Could not find test runner generator for #{test_filepath}"`
-- line 275, then of if (col 4-7): `msg = @reportinator.generate_module_progress(`
 - line 275, else of if (col 4-21): `msg = @reportinator.generate_module_progress(`
 
 #### `lib/ceedling/generators/generator_partials.rb`
@@ -177,7 +166,6 @@ From units, integration and contract together. Line numbers are the branch's.
 - load guard never taken twice (`else` of `unless const_defined?`), line(s) 155, 167, 333, 386, 489
 
 #### `lib/ceedling/partials/include_groups.rb`
-
 
 - load guard never taken twice (`else` of `unless const_defined?`), line(s) 12
 
@@ -205,7 +193,6 @@ From units, integration and contract together. Line numbers are the branch's.
 
 #### `lib/ceedling/partials/two_forms.rb`
 
-
 - load guard never taken twice (`else` of `unless const_defined?`), line(s) 20, 23, 24
 
 #### `lib/ceedling/release_invoker/release_build_executor.rb`
@@ -220,7 +207,6 @@ From units, integration and contract together. Line numbers are the branch's.
 
 #### `lib/ceedling/test_invoker/test_build_executor.rb`
 
-- line 456, else of if (col 51-69): `noun = overridden == 1 ? 'test executable' : 'test executables'`
 - line 829, then of unless (col 6-59): `return log_compile_skip( test: test, source: source ) unless stale`
 - line 852, then of if (col 6-58): `@dependinator.register_gcc_deps_file( dependencies ) if @file_wrapper.exist_with_retry?( dependencies )`
 - line 872, then of if (col 4-14): `return nil if source == testable.filepath`
@@ -229,7 +215,6 @@ From units, integration and contract together. Line numbers are the branch's.
 #### `lib/ceedling/test_invoker/test_build_planner.rb`
 
 - line 364, then of if (col 4-17): `return subdir if root.nil?`
-- line 386, then of if (col 4-13): `return [] if root.nil?`
 
 ## How it was run
 
@@ -237,6 +222,7 @@ From units, integration and contract together. Line numbers are the branch's.
 - Separate worktrees with their own submodules. The suites ran at the same time as one another.
 - Units, integration and contract ran with `CEEDLING_TEST_COVERAGE` set (`units`, `integration`, `system`), so one run gave both results and coverage. FFF ran without it.
 - Integration had `PARTIALS_GENERATION_CC=gcc-14`.
+- The system tier was `CEEDLING_SPEC_PROCESSES=4 bundle exec rake specs:system:parallel` with `CEEDLING_TEST_COVERAGE=system`, on the branch: 499 / 0 / 42. It is 494 in parallel and 5 serial. The pending ones: 22 need Bullseye, 11 need cppcheck, 5 belong to the encoding-stress task, 2 cover hosts without Valgrind, 1 (gcov MC/DC) found gcc 13.3 rather than 14, and 1 needs gdb to be hobbled, not installed or not on macOS.
 
 ## Not checked
 
@@ -244,4 +230,4 @@ From units, integration and contract together. Line numbers are the branch's.
 - Any suite without coverage instrumentation, apart from FFF.
 - Windows, macOS, other Ruby versions.
 - What the pending examples would do, such as those that need `cppcheck` or `svn`.
-- The system tier (still running).
+- The system tier on master.
