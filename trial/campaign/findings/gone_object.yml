@@ -1,0 +1,26 @@
+note: "Two motor.c. The Partial tests src/net/motor. Master also compiles and links src/hal/motor.c"
+project: { cmock: { plugins: [":ignore"] }, paths: { include: ["src/net"] } }
+variants:
+  plain: { defines: { test: [] } }
+  print: { defines: { test: ["PRINT"] } }
+tree:
+  src/net/motor.h: |
+    #ifndef MOTOR_H
+    #define MOTOR_H
+    int motor_base(void);
+    #endif
+  src/net/motor.c: |
+    #include "motor.h"
+    int motor_base(void) { return 3; }
+  src/hal/motor.c: |
+    int hal_base(void) { return 5; }
+    #ifdef PRINT
+    __attribute__((constructor)) static void linked(void) { __builtin_printf("LINKED src/hal/motor.c\n"); }
+    #endif
+  test/test_motor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(src/net, motor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_base(void) { TEST_ASSERT_EQUAL(3, motor_base()); }

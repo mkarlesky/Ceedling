@@ -1,0 +1,54 @@
+note: "log.h asks whether bus.h came first, and in plain C it never does. The second form puts the mocked bus.h's interface ahead of adc.h"
+project: { cmock: { plugins: [":ignore"] } }
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #ifndef BUS_H
+    #define LOG_WIDTH 4
+    #else
+    #define LOG_WIDTH 64
+    #endif
+    typedef struct { char pad[LOG_WIDTH]; int v; } log_t;
+    #endif
+  src/bus.h: |
+    #ifndef BUS_H
+    #define BUS_H
+    static inline int bus_scale(int x) { return x; }
+    #endif
+  src/adc.h: |
+    #ifndef ADC_H
+    #define ADC_H
+    #include "log.h"
+    typedef struct { log_t inner; } adc_t;
+    void adc_clear(adc_t *p);
+    int adc_size(void);
+    #endif
+  src/adc.c: |
+    #include "adc.h"
+    #include "spi.h"
+    void adc_clear(adc_t *p) { p->inner.v = -1; }
+    int adc_size(void) { return (int)sizeof(adc_t) + 0 * bus_scale(spi_get()); }
+  src/spi.h: |
+    #ifndef SPI_H
+    #define SPI_H
+    #include "adc.h"
+    #include "bus.h"
+    int spi_get(void);
+    int spi_feed(adc_t *p);
+    #endif
+  src/spi.c: |
+    #include "spi.h"
+    int spi_get(void) { return 5; }
+    int spi_feed(adc_t *p) { return p->inner.v; }
+  test/test_adc.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(spi)
+    #include TEST_PARTIAL_PUBLIC_MODULE(adc)
+    #include MOCK_PARTIAL_ALL_MODULE(bus)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_clear(void) { static union { adc_t one; char room[256]; } u; bus_scale_IgnoreAndReturn(7); adc_clear(&u.one);
+      __builtin_printf("test: sizeof(adc_t)=%d v=%d; module: sizeof(adc_t)=%d\n", (int)sizeof(adc_t), u.one.inner.v, adc_size());
+      TEST_ASSERT_EQUAL(0, u.one.inner.v); }
