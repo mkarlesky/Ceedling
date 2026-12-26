@@ -1,0 +1,88 @@
+diff --git a/docs/KnownIssues.md b/docs/KnownIssues.md
+index 28a57ed..85ac434 100644
+--- a/docs/KnownIssues.md
++++ b/docs/KnownIssues.md
+@@ -38,7 +38,8 @@ Ceedling 1.2.x requires Ruby 3+ but only unofficially supports Ruby 4.
+ 
+ ### Partials
+ 
+-1. A module whose header protects itself with `#pragma once` instead of a traditional `#ifndef` include guard can still hit a `redefinition` or `conflicting types` error, if any other header your module uses reaches that header in turn. Ceedling suppresses the real header by defining its include guard, and `#pragma once` provides no guard to define. A mock of such a header keeps only its `extern` declarations and prototypes, leaving its helpers and `static` variables behind. Converting the module’s header to a traditional include guard works around both.
++1. A module whose header has no include guard that Partials can use can still hit a `redefinition` or `conflicting types` error, if any other header your module uses reaches that header in turn. Ceedling suppresses the real header by defining its include guard, and finds that guard only where `#define SENSOR_H` is the first code after `#ifndef SENSOR_H`. Partials can’t use `#pragma once`, `#if !defined(SENSOR_H)`, or an `#ifndef` with another line ahead of its `#define`, such as an `#include` or `#pragma once`. Nor can they use a guard that follows another `#ifndef` whose next line defines a different name, or one below about 2,000 characters of code. A mock of such a header keeps only its `extern` declarations and prototypes, leaving its helpers and `static` variables behind. Opening the module’s header with `#ifndef SENSOR_H` and then `#define SENSOR_H` works around both.
++1. A test that builds a Partial of one of two same-named modules by directory, as in `#include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, uart)`, and also includes that module’s real header, as in `#include "uart.h"`, can link the other module’s source, such as `lib/drivers/uart.c`. Where both define the same functions, the link fails with `multiple definition` errors. Ceedling finds the source for that `#include` by its filename, and takes the first in `:paths` ↳ `:source`. Listing the directory of the module you test first works around it. So does removing the `#include`, since the Partial’s own header declares the functions your test selects.
+ 1. A module header that `#include`s another header after its own types, where that header uses them, fails in a Partial with an `unknown type name` error. A Partial writes a module header’s own includes ahead of its types. Including that other header from the module’s source instead, after the module’s header, works around it.
+ 1. A module source that reaches its own header only through another header, where that header uses the module’s types, fails in a Partial with an `unknown type name` error. When a source never includes its module’s header itself, a Partial writes the module’s types after the source’s includes. Including the module’s header directly from its source, ahead of the other header, works around it.
+ 1. A module that one test both tests and mocks keeps its header’s helpers and `static` variables in its own Partial only. Another Partial in that test that includes the module’s header gets the mock’s interface in its place, which leaves them out, so its code that uses them fails to compile or link. Ceedling logs a notice naming what the other Partials use. Testing the module in a test file of its own, and only mocking it in this one, works around it.
+diff --git a/docs/mkdocs/testing-guide/partials/conventions.md b/docs/mkdocs/testing-guide/partials/conventions.md
+index c18d1b0..f46bf1e 100644
+--- a/docs/mkdocs/testing-guide/partials/conventions.md
++++ b/docs/mkdocs/testing-guide/partials/conventions.md
+@@ -41,7 +41,9 @@ directory as a separate first argument:
+ The directory is matched against the trailing end of a real file's path, so you
+ supply only as much of it as it takes to distinguish the module you mean.
+ `sensors/soil` and `soil` both reach `src/sensors/soil/Calibration.c` as long as
+-no other module's path also ends that way.
++no other module's path also ends that way. When no
++header matches, Ceedling
++[looks for one as your compiler does](directives.md#how-much-path-to-supply).
+ 
+ The directory is written as bare text, like the module name — no quotation marks
+ — and it is relative, never absolute. A Partial is generated relative to the
+@@ -166,9 +168,8 @@ Some content stays behind, because carrying it could break a build that works.
+   Add it with `+name`, or select the whole module with
+   `TEST_PARTIAL_ALL_MODULE`.
+ * A `static` prototype stays behind unless its helper comes along.
+-* Nothing is added to a Partial's headers, so your test file sees only what
+-  the selection gives it. A test that calls a helper directly selects it with
+-  `+name`.
++* Nothing carried is added to a Partial's headers. A test that calls a helper
++  directly selects it with `+name`.
+ 
+ ### Inline functions with an external definition
+ 
+diff --git a/docs/mkdocs/testing-guide/partials/directives.md b/docs/mkdocs/testing-guide/partials/directives.md
+index d7cd577..71f668a 100644
+--- a/docs/mkdocs/testing-guide/partials/directives.md
++++ b/docs/mkdocs/testing-guide/partials/directives.md
+@@ -124,6 +124,20 @@ duplicated subdirectories in path names.
+ #include TEST_PARTIAL_PRIVATE_MODULE_AT(soil, Calibration)
+ ```
+ 
++A header can also be found as your compiler finds it. The match above covers only
++headers directly in your search paths or named in `:files`. When none matches,
++Ceedling joins the directory and module to each search path. With `.` in
++[`:paths` ↳ `:include`](../../configuration/reference/paths.md#paths-include), this
++line finds `src/sensors/soil/Calibration.h`, though no search path lists its directory:
++
++```c
++#include TEST_PARTIAL_PRIVATE_MODULE_AT(src/sensors/soil, Calibration)
++```
++
++The two ways can find different headers. Ceedling then uses the one whose path
++ends with yours, and a notice names the one your compiler would read. A future
++release will use the header your compiler reads.
++
+ A Partials path that matches no file triggers a breaking test build early in
+ the build rather than a missing-include failure later in the build.
+ 
+diff --git a/docs/mkdocs/testing-guide/partials/overview.md b/docs/mkdocs/testing-guide/partials/overview.md
+index d7507d6..7b947d5 100644
+--- a/docs/mkdocs/testing-guide/partials/overview.md
++++ b/docs/mkdocs/testing-guide/partials/overview.md
+@@ -86,6 +86,7 @@ When creating a Partial, Ceedling:
+ | Testable header | <ul><li>Declares functions</li><li>`extern`s variables</li></ul> | `ceedling_partial_<module>_impl.h` |
+ | Testable source | <ul><li>Defines functions</li><li>Defines `static`-less variables</li><li>Carries what the functions rely on</li></ul> | `ceedling_partial_<module>_impl.c` |
+ | Mockable header | <ul><li>Declares function signatures</li></ul> | `ceedling_partial_<module>_interface.h` |
++| Shared types | <ul><li>Defines your module’s types for the testable and mockable headers</li></ul> | `ceedling_partial_<module>_types.h` |
+ | Mockable header extras | <ul><li>Keeps the rest of your header for the code that includes it</li></ul> | `ceedling_partial_<module>_extras.h` |
+ 
+ Ceedling uses CMock to generate mocks from Partials interface header files
+@@ -93,6 +94,9 @@ just as it does for any other mockable header files. An interface header holds
+ only declarations Ceedling has already resolved, with no inline bodies, so CMock
+ reads it as generated, without the preprocessing other mocked headers get.
+ 
++A module that defines types also gets a types header. The
++testable and mockable headers include it.
++
+ A module your test mocks but doesn't test can also get an extras header. It
+ keeps your header’s helpers, `static` variables, and other declarations the
+ mock leaves out
