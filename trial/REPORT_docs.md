@@ -270,7 +270,7 @@ There is no requirements file in the repository. I installed what the Rakefile's
 
 ## What I ran
 
-- All 235 trial projects, 478 variants, on master (b67fd9d9) and the branch, with GCC 13. `compare.rb` printed 317 the same, 159 fixed and 2 that stop, `t_link_by_name` and `w_link_option` `as_is`, the settled case. None compiles or reads another file than on master.
+- All 235 trial projects, 478 variants, on master (b67fd9d9) and the branch, with GCC 13. `compare.rb` printed 317 the same, 159 fixed and 2 that stop, `t_link_by_name` and `w_link_option` `as_is`, the settled case. None of the variants that pass on both compiles or reads another file than on master.
 - 30 small project files of my own, through `trial/run.rb`. This report names them, and holds what each shows. They are not on this branch.
 - An upgrade, by building a project with master and then with the branch over the same build directory. The Partial regenerated and the test passed.
 
