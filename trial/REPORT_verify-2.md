@@ -1,10 +1,10 @@
-Status: partial
+Status: complete
 
 # Check of review-2, finding by finding
 
 Checked at 13f7f44, the commit the reviewer read, against b67fd9d9, and at f9c2c469 for the commit that waits apart.
 
-**Verdict: fix Findings 1 and 2 before the merge.** Both give a wrong result, and I made one of them pass a test it should fail. Master builds neither project, so neither is a regression. A small change to `TestBuildExecutor` fixes both: I tried it in a scratch copy, and it repairs both projects. Finding 3 needs only its texts corrected. The rest is specs and wording, and can follow.
+**Verdict: fix Findings 1 and 2 before the merge.** Both give a wrong result, and I made one of them pass a test it should fail. Master builds neither project, so neither is a regression. A small change to `TestBuildExecutor` fixes both: I tried it in a scratch copy, and it repairs both projects and changes no result in the 235 trial projects. Finding 3 needs only its texts corrected. The rest is specs and wording, and can follow.
 
 | Finding | Verdict | Severity | On master? | Right fix |
 | --- | --- | --- | --- | --- |
@@ -176,7 +176,14 @@ The project has `#define B_SIZE 4` ahead of `typedef struct { int v[B_SIZE]; } b
 
 ## Trial projects
 
-All 235 projects are building on master, the branch, and the branch with both tried fixes. The result follows in the next push.
+All 235 projects, 478 variants and 556 builds on each checkout, with GCC 13 as the compiler. The reviewer ran 59 of them.
+
+| Against master | Same | Fixed | Stop | Link or read another file |
+| --- | --- | --- | --- | --- |
+| The branch | 317 | 159 | 2 | 0 |
+| The branch with both tried fixes | 317 | 159 | 2 | 0 |
+
+The two that stop are `t_link_by_name` and `w_link_option` in `as_is`, the one settled case. The tried fixes change no build's result or test count. Four variants compiled one object more or fewer, only in builds that fail, where how far two compile threads get varies.
 
 ## What I did not check
 
