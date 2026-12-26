@@ -563,6 +563,72 @@ describe GeneratorPartials do
       expect( second_form( '/out/sensor_interface.h' ) ).to eq( "#include \"other.h\"\n\n#include \"sensor_extras.h\"\n#include \"later.h\"\n\n" )
     end
 
+    # What a header of the module gives storage or a body, each as its own item
+    def header_items
+      return {
+        variable:  CExtractorTypes::CVariableDeclaration.new( name: 'count', type: 'int', text: 'int count;', decorators: ['static'], origin: :header ),
+        unnamed:   CExtractorTypes::CVariableDeclaration.new( text: 'DECLARE( x );', origin: :header ),
+        stateful:  CExtractorTypes::CFunctionDefinition.new( name: 'tick', signature: 'int tick(void)', body: '{ static int n; return n++; }', origin: :header ),
+        invoked:   statement( :invocation, 'DEFINE_POOL("a", 4)', :header ),
+        stateless: CExtractorTypes::CFunctionDefinition.new( name: 'twice', signature: 'int twice(int a)', body: '{ return a + a; }', origin: :header ),
+        extern:    CExtractorTypes::CVariableDeclaration.new( name: 'mode', type: 'int', text: 'int mode;', decorators: ['extern'], origin: :header ),
+        sourced:   CExtractorTypes::CVariableDeclaration.new( name: 'state', type: 'int', text: 'int state;', origin: :source )
+      }
+    end
+
+    # The errors in the second form of the header generated for a module holding `items`
+    def errors(kind, *items, include_guard: 'SENSOR_H', mocked: [])
+      c_module = CExtractorTypes::CModule.new( element_sequence: items )
+      common   = { name: 'sensor', c_module: c_module, output_path: '/out', include_guard: include_guard, second: second }
+
+      if kind == :interface
+        @generator.generate_interface( **common, function_declarations: mocked, includes: first )
+      else
+        @generator.generate_implementation( **common, function_definitions: [], source_includes: [], header_includes: first )
+      end
+      return second_form( "/out/sensor_#{kind}.h" )[/^(?:#ifndef \S+WANTED\S+\n)?#error .*\n(?:#endif\n)?/]
+    end
+
+    # The test's file would hold its own copy of what the Partial's functions change
+    it "stops the compile where a real header that came first gives anything storage" do
+      expect( errors( :implementation, *header_items.values ) ).to eq( <<~HEADER )
+        #ifndef #{wanted}
+        #error "The real header defines count, DECLARE, tick, DEFINE_POOL, and may come before this one"
+        #endif
+      HEADER
+    end
+
+    it "lets a real header come first that gives nothing storage" do
+      expect( errors( :implementation, *header_items.values_at( :stateless, :extern, :sourced ) ) ).to be_nil
+    end
+
+    it "stops the compile where a real header that came first holds the body of a mocked function" do
+      items  = header_items.values
+      mocked = [Partials::FunctionDeclaration.new( name: 'twice', signature: 'int twice(int a)' ), Partials::FunctionDeclaration.new( name: 'other', signature: 'int other(void)' )]
+
+      expect( errors( :interface, *items, mocked: mocked ) ).to include( "#ifndef #{wanted}\n#error \"The real header defines twice, and" )
+      expect( errors( :interface, *items, mocked: mocked.drop( 1 ) ) ).to be_nil
+    end
+
+    it "always stops for a header without an include guard, which can't say whether it came first" do
+      expect( errors( :implementation, header_items[:variable], include_guard: nil ) ).to start_with( '#error "The real header defines count' )
+    end
+
+    # The interface header, read second, would otherwise take the implementation's spoof for the real header
+    it "notes the real header's arrival in every header of a module with a clash in any" do
+      items = [header_items[:stateless]]
+      errors( :implementation, *items )
+
+      expect( second_form( '/out/sensor_implementation.h' ) ).to include( "#define #{wanted}\n" )
+    end
+
+    it "ends an implementation header with its closing includes" do
+      second.closing = [UserInclude.new( 'bus_interface.h' )]
+      errors( :implementation )
+
+      expect( second_form( '/out/sensor_implementation.h' ) ).to end_with( "#include \"later.h\"\n#include \"bus_interface.h\"\n\n" )
+    end
+
     it "is not written where it is the same as the first" do
       c_module = types_module( statement( :typedef, 'typedef int b_t;', :source ) )
       same     = Partials::IncludeGroups.new( leading: first )

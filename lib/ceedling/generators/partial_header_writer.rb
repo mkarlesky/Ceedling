@@ -39,10 +39,13 @@ class PartialHeaderWriter
   # @param flag          [String, nil] Defined ahead of the spoof only when the real header's guard
   #   isn't yet, so content the real header would supply follows only where it hasn't arrived
   # @param wanted        [String, nil] As `flag`, for the types the real header would supply
-  def preamble(include_guard, includes, flag: nil, wanted: nil)
+  # @param clashes       [Array<String>] Names the real header defines that no file may hold
+  #   beside this one. The compile stops where the real header came first.
+  def preamble(include_guard, includes, flag: nil, wanted: nil, clashes: [])
     @io << "#ifndef #{@guard}\n"
     @io << "#define #{@guard}\n\n"
     _spoof( include_guard, [flag, wanted].compact ) if include_guard
+    _stop( include_guard && wanted, clashes ) if clashes.any?
     return if includes.empty?
 
     includes.each { |include| @io << "#{include}\n" }
@@ -92,6 +95,13 @@ class PartialHeaderWriter
   def _spoof(include_guard, macros)
     @io << "#ifndef #{include_guard}\n#{macros.map { |macro| "#define #{macro}\n" }.join}#endif\n" if macros.any?
     @io << "#define #{include_guard}\n\n"
+  end
+
+  # A real header without a guard leaves nothing that says whether it came first, so the
+  # compile stops either way
+  def _stop(wanted, clashes)
+    error = "#error \"The real header defines #{clashes.join( ', ' )}, and may come before this one\"\n"
+    @io << (wanted ? "#ifndef #{wanted}\n#{error}#endif\n\n" : "#{error}\n")
   end
 
   def _wrote(function:)
