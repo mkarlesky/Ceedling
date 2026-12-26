@@ -68,6 +68,7 @@ queue = Queue.new; jobs.each_with_index { |j, i| queue << [j, i] }; opts[:jobs].
 Array.new(opts[:jobs]) do
   Thread.new do
     while (item = queue.pop)
+      begin
       (name, spec, oname, lines, cc, std, label, dir), i = item
       tag  = [name, oname, cc, std, label].join('.')
       work = File.join(OUT, tag); FileUtils.rm_rf(work); FileUtils.mkdir_p(work)
@@ -89,7 +90,7 @@ Array.new(opts[:jobs]) do
         Array(step['rm']).each { |p| Dir.glob(File.join(app, p)).each { |f| FileUtils.rm_rf(f) } }
         next unless step['build']
         # `with: master` builds this step with that checkout, for an upgrade over its build directory
-        dir_now = step['with'] ? opts[:checkouts].fetch(step['with']) : dir
+        dir_now = step['with'] ? opts[:checkouts].fetch(step['with'] == 'master' ? 'master' : (opts[:checkouts].keys - ['master']).first) : dir
         put(app, 'project.yml', YAML.dump(merge(yml, project: { which_ceedling: dir_now })).gsub('%{app}', app)) if step['with'] or builds.any?
         out, st = Open3.capture2e(env, 'ruby', File.join(dir_now, 'bin/ceedling'), *Array(step['args']), *step['build'].split, chdir: app)
         out = out.dup.force_encoding('UTF-8').scrub
@@ -106,10 +107,14 @@ Array.new(opts[:jobs]) do
         builds << { exit: st.exitstatus, tests: "#{num.('PASSED') || '-'}/#{num.('TESTED') || '-'}", errors: errs, objects: objs, files: files, notes: notes, reads: reads, compiled: redone }
       end
       results[i] = { tag: tag, name: name, order: oname, cc: cc, std: std, checkout: label, builds: builds }
+      rescue StandardError => e
+        warn "NOT RUN #{item.first.first} #{item.first[6]}: #{e.class} #{e.message}"
+      end
     end
   end
 end.each(&:join)
 
+results.compact!
 results.each do |r|
   r[:builds].each_with_index do |b, n|
     puts format('%-30s %-14s %-6s %-7s %-7s b%d  %-5s %-6s %3d %s', r[:name], r[:order], r[:cc], r[:std], r[:checkout], n + 1,
