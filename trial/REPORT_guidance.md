@@ -1,4 +1,4 @@
-Status: in progress
+Status: complete
 
 # Report: say what failed when declarations collide
 
@@ -112,3 +112,28 @@ Each was planted alone and the two unit specs were run.
 | No `#endif` needed | 3 | is given with code after the guard's `#endif` |
 | Nested `#if` not counted | 1 | is left out with conditionals inside its guard |
 | Plain `#if` not counted | 1 | is left out with conditionals inside its guard |
+
+## What ran
+
+| Run | Result |
+| --- | --- |
+| New and changed unit examples, before the code | 68 examples, 18 failures, each for the missing sentence, option or keyword |
+| `rspec spec/units` | 8196 examples, 0 failures |
+| `rspec spec/integration`, with `PARTIALS_GENERATION_CC=gcc-14` | 1167 examples, 0 failures, 15 pending |
+| `rake specs:contract:parallel`, 4 processes | 243 serial and 2464 parallel examples, 0 failures, 218 pending |
+| `spec/system/sibling_header_collision_spec.rb`, this branch | 10 examples, 0 failures |
+| The same file with the new `gpio.h`, on `master` and on the prototype | 10 examples, 0 failures on each |
+| RuboCop on the five changed Ruby files | No offenses |
+
+`build_step_doctor_spec.rb` pins no collision lead, so it is unchanged. Real builds on this branch
+print `'test/test_a.c' did not compile.` for a mock, a Partial and a shared directory.
+
+## Not checked
+
+- Windows, `GEN-053` included.
+- Ruby 3.0. The new code uses no newer API that I know of.
+- macOS, and any compiler other than GCC 13, GCC 14 and clang 18.
+- This commit merged with the lead's second form. The prototype stood in for it.
+- The other system specs.
+- A real build whose failed file is a generated Partial, a mock or a runner. Unit examples cover
+  a Partial source and a mock.
