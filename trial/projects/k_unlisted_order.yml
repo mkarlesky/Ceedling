@@ -1,0 +1,40 @@
+note: "As k_not_self_contained, where lock.h itself includes types.h, after log.h"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    int log_level(void);
+    u8 log_mask(void);
+    #endif
+  src/log.c: |
+    #include "types.h"
+    #include "log.h"
+    #include "lock.h"
+    u8 log_mask(void) { return 4; }
+    int log_level(void) { return lock_take(4); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    #include "types.h"
+    int lock_take(u8 op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(int op) { return op; }
+  src/types.h: |
+    #ifndef TYPES_H
+    #define TYPES_H
+    typedef unsigned char u8;
+    #endif
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(4, 2); TEST_ASSERT_EQUAL(2, log_level()); }

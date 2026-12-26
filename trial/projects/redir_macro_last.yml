@@ -1,0 +1,35 @@
+note: "As redir_macro, but log.c includes its own header last, so no #include follows log.h's macro"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+project: { cmock: { plugins: [":ignore_arg", ":expect_any_args"] } }
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef int log_op_t;
+    #define LOG_NAME_MAX 8
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "lock.h"
+    #include "log.h"
+    int log_level(void) { struct lock_id id = { "x" }; return lock_take(&id); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    struct lock_id { char name[LOG_NAME_MAX]; };
+    int lock_take(struct lock_id *id);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(struct lock_id *id) { return id->name[0]; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAnyArgsAndReturn(3); TEST_ASSERT_EQUAL(3, log_level()); }

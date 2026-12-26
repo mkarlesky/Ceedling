@@ -1,0 +1,49 @@
+---
+note: A mocked Partial ahead of the tested one, so that the test file fails first, with -Wall -Wextra and the warnings log
+project:
+  cmock:
+    plugins:
+    - ":ignore"
+  plugins:
+    enabled:
+    - report_tests_pretty_stdout
+    - report_build_warnings_log
+  flags:
+    test:
+      compile:
+      - "-Wall"
+      - "-Wextra"
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef struct { int a; } log_op_t;
+    int log_level(void);
+    #endif
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t *op);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(0); }
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t *op) { return op != 0; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "helper.h"
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_IgnoreAndReturn(2); TEST_ASSERT_EQUAL(2, log_level()); }
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #define helper_max(a, b) ((a) > (b) ? (a) : (b))
+    #endif

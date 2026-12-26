@@ -1,0 +1,27 @@
+note: "Trailing match finds vendor/src/drivers/sensor.h, and the join finds src/drivers/sensor.h, which lies beside the source"
+project: { paths: { include: ['.', 'vendor/src/drivers'], source: ['src/**'] } }
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int v; } sensor_val_t;
+    #define SENSOR_WHO 1
+    int sensor_read(void);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { sensor_val_t v = { SENSOR_WHO }; return v.v; }
+  vendor/src/drivers/sensor.h: |
+    #ifndef VENDOR_SENSOR_H
+    #define VENDOR_SENSOR_H
+    #define SENSOR_WHO 9
+    typedef struct { long vendor; } sensor_val_t;
+    int sensor_read(void);
+    #endif
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_read(void) { sensor_val_t v = { 1 }; TEST_ASSERT_EQUAL(v.v, sensor_read()); }

@@ -1,0 +1,59 @@
+note: "4 modules whose headers include each other in a ring. x is tested, the rest are mocked. Each forward-declares what it points to"
+orders:
+  xyzw: ['#include TEST_PARTIAL_MODULE(x)', '#include MOCK_PARTIAL_PUBLIC_MODULE(y)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include MOCK_PARTIAL_PUBLIC_MODULE(w)']
+  wzyx: ['#include MOCK_PARTIAL_PUBLIC_MODULE(w)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include MOCK_PARTIAL_PUBLIC_MODULE(y)', '#include TEST_PARTIAL_MODULE(x)']
+  yxwz: ['#include MOCK_PARTIAL_PUBLIC_MODULE(y)', '#include TEST_PARTIAL_MODULE(x)', '#include MOCK_PARTIAL_PUBLIC_MODULE(w)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)']
+  zwxy: ['#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include MOCK_PARTIAL_PUBLIC_MODULE(w)', '#include TEST_PARTIAL_MODULE(x)', '#include MOCK_PARTIAL_PUBLIC_MODULE(y)']
+tree:
+  src/x.h: |
+    #ifndef X_H
+    #define X_H
+    #include "y.h"
+    struct y_s;
+    typedef struct x_s { int v; struct y_s *next; } x_t;
+    int x_get(x_t *p);
+    #endif
+  src/x.c: |
+    #include "x.h"
+    int x_get(x_t *p) { return p->next ? y_get(p->next) : p->v; }
+  src/y.h: |
+    #ifndef Y_H
+    #define Y_H
+    #include "z.h"
+    struct z_s;
+    typedef struct y_s { int v; struct z_s *next; } y_t;
+    int y_get(y_t *p);
+    #endif
+  src/y.c: |
+    #include "y.h"
+    int y_get(y_t *p) { return p->next ? z_get(p->next) : p->v; }
+  src/z.h: |
+    #ifndef Z_H
+    #define Z_H
+    #include "w.h"
+    struct w_s;
+    typedef struct z_s { int v; struct w_s *next; } z_t;
+    int z_get(z_t *p);
+    #endif
+  src/z.c: |
+    #include "z.h"
+    int z_get(z_t *p) { return p->next ? w_get(p->next) : p->v; }
+  src/w.h: |
+    #ifndef W_H
+    #define W_H
+    #include "x.h"
+    struct x_s;
+    typedef struct w_s { int v; struct x_s *next; } w_t;
+    int w_get(w_t *p);
+    #endif
+  src/w.c: |
+    #include "w.h"
+    int w_get(w_t *p) { return p->next ? x_get(p->next) : p->v; }
+  test/test_x.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(x, x_get, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { y_t b = { 3, 0 }; x_t a = { 1, &b }; y_get_ExpectAndReturn(&b, 9); TEST_ASSERT_EQUAL(9, x_get(&a)); }

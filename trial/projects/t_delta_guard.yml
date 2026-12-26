@@ -1,0 +1,42 @@
+note: "Three builds and a fourth. net.h begins to define the include guard of b.h, stops, and then helper.h stops leading to b.h"
+steps:
+  - build: test:all
+  - { write: { src/net.h: "#ifndef NET_H\n#define NET_H\n#ifdef NEVER\n#define B_H\n#endif\n#endif\n" }, build: test:all }
+  - { write: { src/net.h: "#ifndef NET_H\n#define NET_H\n#endif\n" }, build: test:all }
+  - { write: { src/helper.h: "#ifndef HELPER_H\n#define HELPER_H\n#endif\n" }, build: test:all }
+  - build: test:all
+tree:
+  src/net.h: |
+    #ifndef NET_H
+    #define NET_H
+    #endif
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    #endif
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+    #endif
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { return b_status() + 4; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "net.h"
+    #include "helper.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_status_ExpectAndReturn(B_FAIL); TEST_ASSERT_EQUAL(5, a_run()); }

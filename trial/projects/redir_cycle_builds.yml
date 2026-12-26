@@ -1,0 +1,34 @@
+note: "As redir_cycle, but no prototype of x names y's type, so master builds it"
+orders:
+  both_tested_xy: ['#include TEST_PARTIAL_MODULE(x)', '#include TEST_PARTIAL_MODULE(y)']
+tree:
+  src/x.h: |
+    #ifndef X_H
+    #define X_H
+    typedef struct { int v; } x_t;
+    #include "y.h"
+    int x_run(x_t *x);
+    #endif
+  src/y.h: |
+    #ifndef Y_H
+    #define Y_H
+    #include "x.h"
+    typedef x_t *y_ref_t;
+    int y_run(y_ref_t y);
+    #endif
+  src/x.c: |
+    #include "x.h"
+    int x_run(x_t *x) { return x->v; }
+  src/y.c: |
+    #include "x.h"
+    #include "y.h"
+    int y_run(y_ref_t y) { return x_run(y) + 1; }
+  test/test_xy.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(x, x_run, )
+    TEST_PARTIAL_CONFIG(y, y_run, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_xy(void) { x_t x = { 4 }; TEST_ASSERT_EQUAL(5, y_run(&x)); }

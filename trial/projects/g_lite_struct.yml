@@ -1,0 +1,39 @@
+note: "A public header asks b.h for its opaque form, which declares the struct and leaves its members out"
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { struct b_s b = { 3 }; return b_status(&b); }
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    struct b_s;
+    #ifndef B_OPAQUE
+    struct b_s { int v; };
+    #endif
+    int b_status(struct b_s *b);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    int b_status(struct b_s *b) { return b->v; }
+  src/api.h: |
+    #ifndef API_H
+    #define API_H
+    #define B_OPAQUE
+    #include "b.h"
+    int api_run(struct b_s *b);
+    #endif
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "api.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { struct b_s b = { 3 }; b_status_ExpectAndReturn(&b, 5); TEST_ASSERT_EQUAL(5, a_run()); }

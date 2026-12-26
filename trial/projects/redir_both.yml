@@ -1,0 +1,35 @@
+note: log is both tested and mocked. lock is mocked, and lock.h includes log.h
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include MOCK_PARTIAL_MODULE(log)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef enum { LOG_READ, LOG_WRITE } log_op_t;
+    int log_level(void);
+    int log_raw(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_raw(void) { return 9; }
+    int log_level(void) { return lock_take(LOG_WRITE) + log_raw(); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    MOCK_PARTIAL_CONFIG(log, log_raw, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(LOG_WRITE, 1); log_raw_ExpectAndReturn(2); TEST_ASSERT_EQUAL(3, log_level()); }

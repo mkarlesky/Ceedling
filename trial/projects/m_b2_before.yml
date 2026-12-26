@@ -1,0 +1,19 @@
+note: "Message B2: no search path holds drivers/, and the module is a header alone"
+project: { paths: { include: ["inc"] } }
+tree:
+  inc/other.h: |
+    #define OTHER 1
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    static inline int sensor_half(int v) { return v / 2; }
+    #endif
+  src/main.c: |
+    int app(void) { return 0; }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { TEST_ASSERT_EQUAL(2, sensor_half(4)); }

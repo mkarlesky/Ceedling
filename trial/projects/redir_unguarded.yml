@@ -1,0 +1,30 @@
+note: "log.h uses #pragma once. lock.h includes it and needs its type"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log/log.h: |
+    #pragma once
+    typedef enum { LOG_READ, LOG_WRITE } log_op_t;
+    int log_level(void);
+  src/log/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(LOG_WRITE) ? 2 : 0; }
+  src/lock/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op == LOG_WRITE; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(LOG_WRITE, 1); TEST_ASSERT_EQUAL(2, log_level()); }

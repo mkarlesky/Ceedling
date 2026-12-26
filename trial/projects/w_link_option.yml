@@ -1,0 +1,40 @@
+---
+note: t_link_by_name, with the ways out a reader would try after the upgrade
+project:
+  paths:
+    source:
+    - lib/**
+    - src/**
+    include:
+    - src/drivers
+    - src
+    - lib/api
+orders:
+  as_is:
+  - ''
+  path:
+  - TEST_SOURCE_FILE("lib/drivers/uart.c")
+  path_below:
+  - TEST_SOURCE_FILE("drivers/uart.c")
+tree:
+  lib/api/hal.h: 'int hal_uart_port(void);
+
+    '
+  lib/drivers/uart.c: |
+    #include "hal.h"
+    int hal_uart_port(void) { return 80; }
+  src/drivers/uart.h: 'int uart_port(void);
+
+    '
+  src/drivers/uart.c: |
+    #include "uart.h"
+    #include "hal.h"
+    int uart_port(void) { return hal_uart_port() + 1; }
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, uart)
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_port(void) { TEST_ASSERT_EQUAL(81, uart_port()); }

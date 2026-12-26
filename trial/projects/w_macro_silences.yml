@@ -1,0 +1,49 @@
+---
+note: bus is mocked, log is tested. port.h holds prototypes only and has no include guard. bus.h includes it, defines a type, and silences port_log() with a macro. bus.c includes log.h last
+project:
+  cmock:
+    plugins:
+    - ":ignore"
+orders:
+  test_first:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(log)"
+  - "#include MOCK_PARTIAL_ALL_MODULE(bus)"
+  mock_first:
+  - "#include MOCK_PARTIAL_ALL_MODULE(bus)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(log)"
+tree:
+  src/port.h: |
+    /* prototypes only */
+    void port_log(const char *text);
+  src/port.c: |
+    #include "port.h"
+    void port_log(const char *text) { (void)text; }
+  src/bus.h: |
+    #ifndef BUS_H
+    #define BUS_H
+    #include "port.h"
+    typedef struct { int id; } bus_t;
+    int bus_send(bus_t *bus, int value);
+    #define port_log(text) ((void)0)
+    #endif
+  src/bus.c: |
+    #include "bus.h"
+    #include "log.h"
+    static int bus_scale(int v) { return v * 2; }
+    int bus_send(bus_t *bus, int value) { port_log("send"); return bus->id + bus_scale(value) + log_level(); }
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "bus.h"
+    int log_level(void) { bus_t b = { 1 }; return bus_send(&b, 2); }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { bus_send_IgnoreAndReturn(3); TEST_ASSERT_EQUAL(3, log_level()); }

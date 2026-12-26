@@ -1,0 +1,48 @@
+note: "Builds on master. a is tested, b is mocked, and both headers have types and macros. Each variant is one layout. The second build follows a touch of b.h"
+variants:
+  plain: {}
+  include_dot: { paths: { include: ['.', 'src/**'] } }
+  include_dot_last: { paths: { include: ['src/**', '.'] } }
+  dot_slash: { paths: { include: ['./src/**'], source: ['./src/**'], test: ['./test/**'] } }
+  absolute: { paths: { include: ['%{app}/src/**'], source: ['%{app}/src/**'] } }
+  reversed: { paths: { include: ['src/b', 'src/a'] } }
+  mode_none: { project: { use_test_preprocessor: ':none' } }
+  mode_mocks: { project: { use_test_preprocessor: ':mocks' } }
+  mode_tests: { project: { use_test_preprocessor: ':tests' } }
+  fallback: { test_build: { preprocess_force_fallback: true } }
+  gcov: { plugins: { enabled: ['report_tests_pretty_stdout', 'gcov'] } }
+  werror: { flags: { test: { compile: ['-Wall', '-Wextra', '-Werror'] } } }
+steps: [ { build: 'test:all' }, { touch: 'src/b/b.h', build: 'test:all' } ]
+tree:
+  src/a/a.h: |
+    #ifndef A_H
+    #define A_H
+    #include "b.h"
+    typedef struct { int total; } a_t;
+    #define A_STEP 2
+    int a_run(a_t *a);
+    #endif
+  src/a/a.c: |
+    #include "a.h"
+    static int a_step(void) { return A_STEP; }
+    int a_run(a_t *a) { a->total = a_step() + b_status(0); return a->total; }
+  src/b/b.h: |
+    #ifndef B_H
+    #define B_H
+    #define B_N 3
+    typedef struct { int n[B_N]; } b_t;
+    enum b_mode { B_ON, B_OFF };
+    int b_status(b_t *b);
+    static inline int b_first(b_t *b) { return b->n[0]; }
+    #endif
+  src/b/b.c: |
+    #include "b.h"
+    int b_status(b_t *b) { return b_first(b); }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { a_t a; b_t b = { { B_ON } }; b_status_ExpectAndReturn(0, 5); TEST_ASSERT_EQUAL(7, a_run(&a)); TEST_ASSERT_EQUAL(0, b_first(&b)); }

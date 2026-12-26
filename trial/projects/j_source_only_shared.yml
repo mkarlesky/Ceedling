@@ -1,0 +1,34 @@
+note: "The header is found only through -I . , so master builds this Partial from its source alone. The test includes the real header first for its types. A second header has the same include guard"
+project: { paths: { include: ["."] } }
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int raw; } sensor_t;
+    int sensor_read(int raw);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_scale(int raw) { return raw * 2; }
+    int sensor_read(int raw) { sensor_t s = { raw }; return sensor_scale(s.raw); }
+  lib/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef int lib_sensor_t;
+    #endif
+  test/test_lib.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "lib/sensor.h"
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_it(void) { lib_sensor_t v = 1; TEST_ASSERT_EQUAL(1, v); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "src/drivers/sensor.h"
+    #include "lib/sensor.h"
+    #include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { sensor_t s = { 21 }; TEST_ASSERT_EQUAL(42, sensor_scale(s.raw)); }

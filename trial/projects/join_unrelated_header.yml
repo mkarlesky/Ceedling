@@ -1,0 +1,17 @@
+note: "A header-less module calc in drivers/. The join finds an unrelated header of that name, include/drivers/calc.h, through include"
+project: { paths: { include: ['include'], source: ['src/**'] } }
+tree:
+  include/drivers/calc.h: |
+    #ifndef PUBLIC_CALC_H
+    #define PUBLIC_CALC_H
+    long calc_add(long a, long b);
+    #endif
+  src/drivers/calc.c: |
+    int calc_add(int a, int b) { return a + b; }
+  test/test_calc.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(drivers, calc)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_add(void) { TEST_ASSERT_EQUAL(3, calc_add(1, 2)); }

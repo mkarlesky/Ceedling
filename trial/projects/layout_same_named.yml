@@ -1,0 +1,19 @@
+note: Builds on master. Two config.h files with their own guards, each named by directory, one also bare
+variants:
+  parent_root: { paths: { include: ['src'] , source: ['src/**'] } }
+  shallow_only: { paths: { include: ['src/uart', 'src/spi'], source: ['src/**'] } }
+  dot: { paths: { include: ['.', 'src'], source: ['src/**'] } }
+steps: [ { build: 'test:all' }, { touch: 'src/spi/config.h', build: 'test:all' } ]
+tree:
+  src/uart/config.h: "#ifndef UART_CONFIG_H\n#define UART_CONFIG_H\ntypedef struct { int baud; } uart_cfg_t;\nint uart_baud(uart_cfg_t *c);\n#endif\n"
+  src/uart/config.c: "#include \"config.h\"\nint uart_baud(uart_cfg_t *c) { return c->baud; }\n"
+  src/spi/config.h: "#ifndef SPI_CONFIG_H\n#define SPI_CONFIG_H\ntypedef struct { int mode; } spi_cfg_t;\nint spi_mode(spi_cfg_t *c);\n#endif\n"
+  src/spi/config.c: "#include \"config.h\"\nint spi_mode(spi_cfg_t *c) { return c->mode; }\n"
+  test/test_cfg.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(uart, config)
+    #include MOCK_PARTIAL_PUBLIC_MODULE_AT(spi, config)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_baud(void) { spi_cfg_t s = { 3 }; uart_cfg_t u = { 4 }; spi_mode_ExpectAndReturn(&s, 3); TEST_ASSERT_EQUAL(7, uart_baud(&u) + spi_mode(&s)); }

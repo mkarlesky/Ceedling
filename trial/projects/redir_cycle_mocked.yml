@@ -1,0 +1,33 @@
+note: "x.h and y.h include each other. x is mocked and y is tested. x's interface names y's type"
+orders:
+  test_first: ['#include TEST_PARTIAL_PUBLIC_MODULE(y)', '#include MOCK_PARTIAL_PUBLIC_MODULE(x)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(x)', '#include TEST_PARTIAL_PUBLIC_MODULE(y)']
+tree:
+  src/x.h: |
+    #ifndef X_H
+    #define X_H
+    typedef struct { int v; } x_t;
+    #include "y.h"
+    int x_use(y_t *y);
+    #endif
+  src/y.h: |
+    #ifndef Y_H
+    #define Y_H
+    #include "x.h"
+    typedef struct { x_t *owner; } y_t;
+    int y_run(y_t *y);
+    #endif
+  src/x.c: |
+    #include "x.h"
+    int x_use(y_t *y) { return y->owner->v; }
+  src/y.c: |
+    #include "x.h"
+    #include "y.h"
+    int y_run(y_t *y) { return x_use(y) + 1; }
+  test/test_y.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_y(void) { x_t x = { 4 }; y_t y = { &x }; x_use_ExpectAndReturn(&y, 4); TEST_ASSERT_EQUAL(5, y_run(&y)); }

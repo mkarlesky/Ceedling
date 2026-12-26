@@ -1,0 +1,48 @@
+note: "#1465 with a header of enums, bit fields, unions, function pointers, extern \"C\" and a static assertion"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include <stdint.h>
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    typedef enum { LOG_A = 1, LOG_B } log_op_t;
+    typedef union { uint32_t w; struct { uint32_t lo : 8, hi : 24; } f; } log_reg_t;
+    typedef void (*log_fn_t)(log_op_t op, void *arg);
+    #define LOG_BIT(n) (1u << (n))
+    #define LOG_CALL(f, x) \
+      (f)(LOG_A, (x))
+    _Static_assert(sizeof(log_reg_t) >= 4, "size");
+    extern volatile uint32_t log_mask;
+    int log_level(void);
+    #ifdef __cplusplus
+    }
+    #endif
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    volatile uint32_t log_mask;
+    int log_level(void) { log_mask = LOG_BIT(2); return lock_take(LOG_B); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    typedef struct { log_reg_t r; log_fn_t fn; } lock_t;
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(LOG_B, 2); TEST_ASSERT_EQUAL(2, log_level()); TEST_ASSERT_EQUAL(4, log_mask); }

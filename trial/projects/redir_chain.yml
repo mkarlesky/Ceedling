@@ -1,0 +1,42 @@
+note: "lock.h includes log.h, and log.h includes unit.h. lock is mocked, log and unit are tested. lock.h also names unit's type"
+orders:
+  lock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)', '#include TEST_PARTIAL_PUBLIC_MODULE(unit)']
+  lock_last: ['#include TEST_PARTIAL_PUBLIC_MODULE(unit)', '#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+tree:
+  src/unit.h: |
+    #ifndef UNIT_H
+    #define UNIT_H
+    typedef struct { int u; } unit_t;
+    int unit_of(unit_t u);
+    #endif
+  src/unit.c: |
+    #include "unit.h"
+    int unit_of(unit_t u) { return u.u; }
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "unit.h"
+    typedef struct { unit_t unit; } log_t;
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { log_t l = { { 3 } }; return lock_take(l, l.unit) + unit_of(l.unit); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_t l, unit_t u);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_t l, unit_t u) { return l.unit.u + u.u; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { log_t l = { { 3 } }; lock_take_ExpectAndReturn(l, l.unit, 10); TEST_ASSERT_EQUAL(13, log_level()); }

@@ -1,0 +1,53 @@
+---
+note: Two tests of one module with different :defines and one settings header. One test needs the second form. The forms must not cross
+project:
+  defines:
+    test:
+      test_wide:
+      - OPT_WIDE=1
+tree:
+  src/opt.h: |
+    #pragma once
+    #ifndef OPT_WIDE
+    #define OPT_WIDE 0
+    #endif
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "opt.h"
+    #if OPT_WIDE
+    typedef long log_op_t;
+    #else
+    typedef short log_op_t;
+    #endif
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(sizeof(log_op_t)); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op; }
+  test/test_wide.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_w(void) { lock_take_ExpectAndReturn(sizeof(long), 2); TEST_ASSERT_EQUAL(2, log_level()); TEST_ASSERT_EQUAL(sizeof(long), sizeof(log_op_t)); }
+  test/test_narrow.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_n(void) { TEST_ASSERT_EQUAL(2, log_level()); TEST_ASSERT_EQUAL(sizeof(short), sizeof(log_op_t)); }

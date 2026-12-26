@@ -1,0 +1,25 @@
+note: "The header is found only through -I . , so master builds from sensor.c alone. The test includes the real header after the Partial, by itself or through app.h"
+project: { paths: { include: ["."] } }
+orders:
+  itself: ['#include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)', '#include "src/drivers/sensor.h"']
+  through: ['#include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)', '#include "src/drivers/app.h"']
+tree:
+  src/drivers/app.h: |
+    #pragma once
+    #include "sensor.h"
+    #define APP_RAW 3
+  src/drivers/sensor.h: |
+    #pragma once
+    typedef struct { int raw; } sensor_t;
+    int sensor_read(int raw);
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_scale(int raw) { return raw * 2; }
+    int sensor_read(int raw) { sensor_t s = { raw }; return sensor_scale(s.raw); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { sensor_t s = { 3 }; TEST_ASSERT_EQUAL(6, sensor_scale(s.raw)); }

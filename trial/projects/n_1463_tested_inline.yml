@@ -1,0 +1,35 @@
+note: "#1463 for a tested module whose header holds an inline function. helper.h brings in the real header"
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    int a_run(void) { return 1; }
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef enum { B_OK, B_FAIL } b_t;
+    typedef struct { b_t s; } b_ctx_t;
+    static inline int b_half(int v) { return v / 2; }
+    b_t b_status(void);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    b_t b_status(void) { return b_half(2) ? B_FAIL : B_OK; }
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    static inline int helper_ok(b_t s) { return s == B_OK; }
+    #endif
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "helper.h"
+    #include TEST_PARTIAL_ALL_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { TEST_ASSERT_EQUAL(B_FAIL, b_status()); TEST_ASSERT_EQUAL(2, b_half(4)); TEST_ASSERT_TRUE(helper_ok(B_OK)); }

@@ -1,0 +1,40 @@
+note: "#1465 beside an assembly source"
+project: { test_build: { use_assembly: true }, extension: { assembly: ".s" } }
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef int log_op_t;
+    int log_level(void);
+    int log_fast(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(log_fast()); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op; }
+  src/fast.s: |
+    .globl log_fast
+    log_fast:
+      movl $4, %eax
+      ret
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    TEST_SOURCE_FILE("fast.s")
+    void test_level(void) { lock_take_ExpectAndReturn(4, 2); TEST_ASSERT_EQUAL(2, log_level()); }

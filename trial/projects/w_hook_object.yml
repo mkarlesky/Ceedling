@@ -1,0 +1,43 @@
+---
+note: "#1465, with a hook after each compile that reads the object it made, as a size or a symbol check does"
+project:
+  plugins:
+    enabled:
+    - report_tests_pretty_stdout
+    - command_hooks
+  command_hooks:
+    post_compile_execute:
+      executable: "./hook.sh"
+      arguments:
+      - "${2}"
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef int log_op_t;
+    int log_level(void);
+    #endif
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(4); }
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { int unused_local; return op; }
+  hook.sh: |
+    #!/bin/sh
+    test -f "$1" || { echo "no object $1"; exit 3; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(4, 2); TEST_ASSERT_EQUAL(2, log_level()); }

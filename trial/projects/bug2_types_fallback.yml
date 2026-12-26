@@ -1,0 +1,43 @@
+note: "Fallback preprocessing. #1463. a is tested, b is mocked. helper.h includes b.h. @ORDER@ is the test file's include order"
+project: { test_build: { preprocess_force_fallback: true } }
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(a)', '#include MOCK_PARTIAL_PUBLIC_MODULE(b)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(b)', '#include TEST_PARTIAL_MODULE(a)']
+  real_via_other: ['#include "helper.h"', '#include MOCK_PARTIAL_PUBLIC_MODULE(b)', '#include TEST_PARTIAL_MODULE(a)']
+  real_direct: ['#include "b.h"', '#include TEST_PARTIAL_MODULE(a)', '#include MOCK_PARTIAL_PUBLIC_MODULE(b)']
+  real_last: ['#include MOCK_PARTIAL_PUBLIC_MODULE(b)', '#include TEST_PARTIAL_MODULE(a)', '#include "helper.h"', '#include "b.h"']
+tree:
+  src/a/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    #endif
+  src/a/a.c: |
+    #include "a.h"
+    #include "helper.h"
+    #include "b.h"
+    int a_run(void) { return b_status() == B_OK ? B_LIMIT : 0; }
+  src/b/b.h: |
+    #ifndef B_H
+    #define B_H
+    #define B_LIMIT 7
+    typedef enum { B_OK, B_FAIL } b_status_E;
+    struct b_box { int cells[B_LIMIT]; };
+    b_status_E b_status(void);
+    #endif
+  src/b/b.c: |
+    #include "b.h"
+    b_status_E b_status(void) { return B_FAIL; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(a, a_run, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { struct b_box box; (void)box; b_status_ExpectAndReturn(B_OK); TEST_ASSERT_EQUAL(7, a_run()); }

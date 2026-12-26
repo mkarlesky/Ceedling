@@ -1,0 +1,39 @@
+---
+note: t_msg_b1_before with both changes B1 offers
+project:
+  paths:
+    source:
+    - lib/**
+    - src/**
+    include:
+    - lib/drivers
+    - src
+    - "."
+tree:
+  lib/drivers/sensor.h: |
+    #ifndef LIB_SENSOR_H
+    #define LIB_SENSOR_H
+    #define SENSOR_K 2
+    typedef enum { S_LOW, S_HIGH } sensor_t;
+    int sensor_k(sensor_t s);
+    #endif
+  src/drivers/sensor.h: |
+    #ifndef SRC_SENSOR_H
+    #define SRC_SENSOR_H
+    #define SENSOR_K 1
+    typedef enum { S_LOW, S_HIGH } sensor_t;
+    int sensor_k(sensor_t s);
+    #endif
+  lib/drivers/sensor.c: |
+    #include "drivers/sensor.h"
+    int sensor_k(sensor_t s) { return SENSOR_K + s; }
+  src/drivers/sensor.c: |
+    #include "drivers/sensor.h"
+    int sensor_k(sensor_t s) { return SENSOR_K + s; }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { TEST_ASSERT_EQUAL(1, sensor_k(S_LOW)); }

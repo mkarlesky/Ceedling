@@ -1,0 +1,32 @@
+note: "TEST_INCLUDE_PATH(.) ranks every header alike today, so collection order picks src/a. The compiler enters src/b"
+project: { paths: { include: ['src/a', 'src/b'], source: ['src/a', 'src/b'] } }
+tree:
+  src/a/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int v; } sensor_val_t;
+    #define SENSOR_WHO 1
+    int sensor_read(void);
+    #endif
+  src/a/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { sensor_val_t v = { SENSOR_WHO }; return v.v; }
+  src/b/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int v; } sensor_val_t;
+    #define SENSOR_WHO 2
+    int sensor_read(void);
+    #endif
+  src/b/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { sensor_val_t v = { SENSOR_WHO }; return v.v; }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    TEST_INCLUDE_PATH(".")
+    TEST_INCLUDE_PATH("src/b")
+    #include TEST_PARTIAL_PUBLIC_MODULE(sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_read(void) { sensor_val_t v = { SENSOR_WHO }; TEST_ASSERT_EQUAL(v.v, sensor_read()); TEST_ASSERT_EQUAL(2, SENSOR_WHO); }

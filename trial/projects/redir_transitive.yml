@@ -1,0 +1,15 @@
+note: "lock.h needs a type that log.h only includes, from units.h, which is no Partial"
+tree:
+  src/units.h: "#ifndef UNITS_H\n#define UNITS_H\ntypedef int unit_t;\n#endif\n"
+  src/log.h: "#ifndef LOG_H\n#define LOG_H\n#include \"units.h\"\nint log_level(void);\n#endif\n"
+  src/log.c: "#include \"log.h\"\n#include \"lock.h\"\nint log_level(void) { return lock_take(1); }\n"
+  src/lock.h: "#ifndef LOCK_H\n#define LOCK_H\n#include \"log.h\"\nint lock_take(unit_t op);\n#endif\n"
+  src/lock.c: "#include \"lock.h\"\nint lock_take(unit_t op) { return op; }\n"
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(1, 8); TEST_ASSERT_EQUAL(8, log_level()); }

@@ -1,0 +1,32 @@
+note: As redir_typeless, but log.h also has a typedef that C11 lets a file repeat
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #define LOG_TOP 9
+    typedef int log_op_t;
+    int log_level(void);
+    static inline int log_clamp(int v) { return v > LOG_TOP ? LOG_TOP : v; }
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(1) + 20; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(int op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(int op) { return op; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    #include "log.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(1, 1); TEST_ASSERT_EQUAL(LOG_TOP, log_clamp(log_level())); }

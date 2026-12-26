@@ -1,0 +1,24 @@
+note: "Header found only through -I . , with #pragma once. The test includes only app.h, whose own text the prototype reads, after the Partial, and gcov runs too"
+project: { paths: { include: ["."] }, plugins: { enabled: [report_tests_pretty_stdout, gcov] } }
+task: gcov:all
+tree:
+  src/hal/adc.h: |
+    #pragma once
+    typedef struct { int ch; } adc_t;
+    int adc_read(adc_t a);
+  src/hal/adc.c: |
+    #include "adc.h"
+    static int adc_scale(int v) { return v * 2; }
+    int adc_read(adc_t a) { return adc_scale(a.ch); }
+  test/fixtures/board.h: |
+    #pragma once
+    #include "src/hal/adc.h"
+    static const adc_t board_adc = { 4 };
+  test/test_adc.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PRIVATE_MODULE_AT(src/hal, adc)
+    #include "test/fixtures/board.h"
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { TEST_ASSERT_EQUAL(8, adc_scale(board_adc.ch)); }

@@ -1,0 +1,643 @@
+diff --git a/lib/ceedling/dependencies/dependency_cache_store.rb b/lib/ceedling/dependencies/dependency_cache_store.rb
+index 886604faa..ea2f0dd26 100644
+--- a/lib/ceedling/dependencies/dependency_cache_store.rb
++++ b/lib/ceedling/dependencies/dependency_cache_store.rb
+@@ -60,7 +60,7 @@ class DependencyCacheStore
+   # pipeline has a version of its own: CACHE_SCHEMA_VERSION for every test pipeline, and
+   # RELEASE_CACHE_SCHEMA_VERSION for a release build. CACHE_SCHEMA.md records each version
+   # and why it was raised.
+-  CACHE_SCHEMA_VERSION         = 4 unless const_defined?(:CACHE_SCHEMA_VERSION, false)
++  CACHE_SCHEMA_VERSION         = 5 unless const_defined?(:CACHE_SCHEMA_VERSION, false)
+   RELEASE_CACHE_SCHEMA_VERSION = 3 unless const_defined?(:RELEASE_CACHE_SCHEMA_VERSION, false)
+ 
+   constructor :file_wrapper, :loginator
+diff --git a/lib/ceedling/filesystem/file_wrapper.rb b/lib/ceedling/filesystem/file_wrapper.rb
+index a0f44e392..f6b598b13 100644
+--- a/lib/ceedling/filesystem/file_wrapper.rb
++++ b/lib/ceedling/filesystem/file_wrapper.rb
+@@ -108,6 +108,12 @@ class FileWrapper
+     return [head, base.upcase, 'H'].reject(&:empty?).join('_') + GENERATED_INCLUDE_GUARD_SUFFIX
+   end
+ 
++  # drivers/ceedling_partial_sensor_types.h --> CEEDLING_PARTIAL_WANTED_CAADF630_SENSOR_TYPES
++  def self.generate_partial_macro(kind, header)
++    role = File.basename( header ).delete_prefix( PARTIAL_FILENAME_PREFIX ).sub( /\.[^.]*\z/, '' )
++    return "CEEDLING_PARTIAL_#{kind}_#{include_guard_hash( header )}_#{CIdentifier.fold( role ).upcase}"
++  end
++
+   def get_expanded_path(path)
+     return File.expand_path(path)
+   end
+diff --git a/lib/ceedling/generators/generator.rb b/lib/ceedling/generators/generator.rb
+index de8e9b3cc..9bd1ab014 100644
+--- a/lib/ceedling/generators/generator.rb
++++ b/lib/ceedling/generators/generator.rb
+@@ -46,14 +46,14 @@ class Generator
+   # rather than duplicated by generate_partial_implementation and generate_partial_interface.
+   # Returns the bare generated filename (for the caller to add to each header's own includes
+   # list) or nil when the module has no typedefs or aggregate definitions to share.
+-  def generate_partial_types(name:, partial:, c_module:, output_path:, includes: [], following_includes: [], include_guard: nil)
++  def generate_partial_types(name:, partial:, c_module:, output_path:, includes: [], following_includes: [], include_guard: nil, second: nil)
+     log_partial_progress( 'Generating shared Partial types for', name, partial )
+ 
+     # The module's name, not the test's: two modules Partialed in the same test file must not
+     # collide on one shared types header filename
+     return @generator_partials.generate_types(
+       name: partial, c_module: c_module, output_path: output_path, includes: includes,
+-      following_includes: following_includes, include_guard: include_guard
++      following_includes: following_includes, include_guard: include_guard, second: second
+     )
+   end
+ 
+diff --git a/lib/ceedling/generators/generator_partials.rb b/lib/ceedling/generators/generator_partials.rb
+index 2f0ba1d7c..cae736954 100644
+--- a/lib/ceedling/generators/generator_partials.rb
++++ b/lib/ceedling/generators/generator_partials.rb
+@@ -6,8 +6,10 @@
+ # =========================================================================
+ 
+ require 'set'
++require 'stringio'
+ require 'ceedling/filesystem/file_wrapper'
+ require 'ceedling/partials/partials'
++require 'ceedling/partials/second_form'
+ require 'ceedling/c_extractor/c_extractor_types'
+ require 'ceedling/c_extractor/c_extractor_constants'
+ require 'ceedling/generators/partial_source_writer'
+@@ -32,6 +34,7 @@ class GeneratorPartials
+       c_module:,
+       output_path:,
+       header_following_includes: [],
++      second: nil,
+       include_guard: nil,
+       carry: Partials::CarryPlan.new,
+       suppress_redundant_decls: true,
+@@ -40,9 +43,12 @@ class GeneratorPartials
+     header = @file_path_utils.form_partial_implementation_header_filename(name)
+     source = File.join(output_path, @file_path_utils.form_partial_implementation_source_filename(name))
+ 
+-    _write( File.join(output_path, header) ) do |file|
+-      generate_header(file, header, header_includes, function_definitions, c_module,
+-                      include_variables: true, include_guard: include_guard, following_includes: header_following_includes)
++    _write_forms( File.join(output_path, header), second ) do |file, form|
++      wanted = form && _second_form_wanted( name, include_guard, _header_objects( c_module ) )
++      generate_header(file, header, form ? form.leading : header_includes, function_definitions, c_module,
++                      include_variables: true, include_guard: include_guard,
++                      following_includes: form ? form.following : header_following_includes, wanted: wanted,
++                      closing: form ? form.closing : [])
+     end
+ 
+     return _write( source ) do |file|
+@@ -55,18 +61,51 @@ class GeneratorPartials
+   # it where the module header's items end, ahead of the source's later includes, as the rest
+   # of the real header it stands in for.
+   def generate_interface(name:, function_declarations:, includes:, c_module:, output_path:, following_includes: [], include_guard: nil,
+-                         extras: nil)
++                         extras: nil, second: nil)
+     header    = @file_path_utils.form_partial_interface_header_filename(name)
+     flag      = (include_guard and extras and !extras.empty?) ? _extras_flag( name ) : nil
+     extras_h  = generate_extras( name: name, extras: extras, c_module: c_module, output_path: output_path, flag: flag )
+     following = extras_h ? [UserInclude.new( extras_h )] + following_includes : following_includes
+ 
+-    return _write( File.join(output_path, header) ) do |file|
+-      generate_header(file, header, includes, function_declarations, c_module,
+-                      include_variables: false, include_guard: include_guard, following_includes: following, extras_flag: flag)
++    return _write_forms( File.join(output_path, header), second ) do |file, form|
++      wanted = form && _second_form_wanted( name, include_guard, _mocked_in_header( c_module, function_declarations ) )
++      later  = form ? (following - following_includes) + form.following : following
++      generate_header(file, header, form ? form.leading : includes, function_declarations, c_module,
++                      include_variables: false, include_guard: include_guard, following_includes: later, extras_flag: flag, wanted: wanted)
+     end
+   end
+ 
++  # What the second form does where the module's real header arrived first: its types stay out,
++  # and names whose real definitions would answer in place of the Partial's stop the compile
++  Wanted = Struct.new( :macro, :clashes ) unless const_defined?(:Wanted, false)
++
++  def _second_form_wanted(name, include_guard, clashes)
++    return include_guard && Wanted.new( _types_wanted( name ), clashes )
++  end
++
++  def _types_wanted(name)
++    return FileWrapper.generate_partial_macro( 'WANTED', @file_path_utils.form_partial_types_header_filename( name ) )
++  end
++
++  # Objects the real header defines. Each file that reads that header holds its own.
++  def _header_objects(c_module)
++    variables = c_module.variable_declarations.select { |v| v.origin == :header && !v.extern? && v.name }.map( &:name )
++    functions = c_module.function_definitions.select { |f| f.origin == :header && f.body.to_s =~ /\bstatic\b/ }.map( &:name )
++    return (variables + functions).uniq
++  end
++
++  # Mocked functions whose bodies the real header holds
++  def _mocked_in_header(c_module, function_declarations)
++    bodies = c_module.function_definitions.select { |f| f.origin == :header }.map( &:name )
++    return function_declarations.map( &:name ) & bodies
++  end
++
++  # Writes a header's first form, then its second where the two differ
++  def _write_forms(filepath, second)
++    text = ->( form ) { StringIO.new( +'' ).tap { |io| yield( io, form ) }.string }
++    return _write( filepath ) { |file| file << Partials.both_forms( text.call( nil ), second && text.call( second ) ) }
++  end
++
+   # Defined by an interface that spoofs its real header's guard, where the real header hasn't
+   # arrived yet, so the extras hold what it would have supplied there and nowhere else
+   def _extras_flag(name)
+@@ -120,14 +159,15 @@ class GeneratorPartials
+   # @param following_includes [Array] The source's includes after the module header, written where
+   #   the header's items end (see PartialHeaderWriter#following_includes)
+   # @return [String, nil] The bare filename (for use as a sibling #include), or nil if nothing was generated
+-  def generate_types(name:, c_module:, output_path:, includes: [], following_includes: [], include_guard: nil)
++  def generate_types(name:, c_module:, output_path:, includes: [], following_includes: [], include_guard: nil, second: nil)
+     return nil unless c_module.types?
+ 
+     header = @file_path_utils.form_partial_types_header_filename(name)
+-    _write( File.join(output_path, header) ) do |file|
++    _write_forms( File.join(output_path, header), second ) do |file, form|
++      wanted = form && _second_form_wanted( name, include_guard, [] )
+       writer = PartialHeaderWriter.new( io: file, name: header )
+-      writer.preamble( include_guard, includes )
+-      write_types( writer, c_module, following_includes.dup )
++      writer.preamble( include_guard, form ? form.leading : includes, wanted: wanted )
++      write_types( writer, c_module, (form ? form.following : following_includes).dup, wanted&.macro )
+       writer.finish
+     end
+ 
+@@ -157,24 +197,31 @@ class GeneratorPartials
+   # the original source. This header is included before any macro generate_header writes inline,
+   # so such a macro is carried just ahead of the type that follows it. An identical #define may
+   # legally repeat, so generate_header's own copy causes no redefinition.
+-  def write_types(writer, c_module, following)
++  def write_types(writer, c_module, following, wanted = nil)
+     held = []
+     c_module.element_sequence.each do |item|
+       writer.following_includes( following, macros: held ) if item.origin == :source
+-      _write_type_item( writer, item, held )
++      _write_type_item( writer, item, held, wanted )
+     end
+ 
+     writer.following_includes( following, macros: held )
+   end
+ 
+   # A macro is held until a type follows it. A type is written after the macros held for it.
+-  def _write_type_item(writer, item, held)
++  def _write_type_item(writer, item, held, wanted)
+     return unless item.is_a?( CExtractorTypes::CStatement )
+     return held << item if item.kind == :macro
+     return unless TYPE_KINDS.include?( item.kind )
+ 
+     held.each { |macro| writer.line( macro.text ) }.clear
+-    writer.line( _type_text( item ) )
++    text = _type_text( item )
++    text = "#ifdef #{wanted}\n#{text}\n#endif" if wanted and _supplied_by_header?( item )
++    writer.line( text )
++  end
++
++  # A type the module's real header defines, rather than its source, or a typedef Ceedling forms
++  def _supplied_by_header?(item)
++    return (item.origin == :header and !(item.kind == :aggregate and item.type_name))
+   end
+ 
+   # A type statement as the types header writes it. A type a declaration defines, as
+@@ -259,16 +306,17 @@ class GeneratorPartials
+   #   the header's items end (see PartialHeaderWriter#following_includes)
+   # @param extras_flag [String, nil] An interface's flag for its extras header (see _extras_flag)
+   def generate_header(io, name, includes, function_list, c_module, include_variables:, include_guard: nil, following_includes: [],
+-                      extras_flag: nil)
++                      extras_flag: nil, wanted: nil, closing: [])
+     context   = _header_context( io, name, function_list, include_variables ? _variables( c_module ) : nil )
+     following = following_includes.dup
+ 
+-    context.writer.preamble( include_guard, includes, flag: extras_flag )
++    context.writer.preamble( include_guard, includes, flag: extras_flag, wanted: wanted )
+     c_module.element_sequence.each do |item|
+       context.writer.following_includes( following ) if item.origin == :source
+       _write_header_item( item, context )
+     end
+     context.writer.following_includes( following )
++    context.writer.following_includes( closing.dup )
+     context.writer.finish
+   end
+ 
+diff --git a/lib/ceedling/generators/partial_header_writer.rb b/lib/ceedling/generators/partial_header_writer.rb
+index 56c56bf1f..a6a3921bf 100644
+--- a/lib/ceedling/generators/partial_header_writer.rb
++++ b/lib/ceedling/generators/partial_header_writer.rb
+@@ -38,10 +38,11 @@ class PartialHeaderWriter
+   # @param includes      [Array]       The includes ahead of the header's content
+   # @param flag          [String, nil] Defined ahead of the spoof only when the real header's guard
+   #   isn't yet, so content the real header would supply follows only where it hasn't arrived
+-  def preamble(include_guard, includes, flag: nil)
++  def preamble(include_guard, includes, flag: nil, wanted: nil)
+     @io << "#ifndef #{@guard}\n"
+     @io << "#define #{@guard}\n\n"
+     @io << "#ifndef #{include_guard}\n#define #{flag}\n#endif\n" if include_guard and flag
++    _wanted( include_guard, wanted ) if include_guard and wanted
+     @io << "#define #{include_guard}\n\n" if include_guard
+     return if includes.empty?
+ 
+@@ -88,6 +89,15 @@ class PartialHeaderWriter
+ 
+   private
+ 
++  # Notes whether the real header has yet to arrive. Where it came first and holds what the
++  # Partial replaces, the two can't share a file.
++  def _wanted(include_guard, wanted)
++    @io << "#ifndef #{include_guard}\n#define #{wanted.macro}\n#endif\n"
++    return if wanted.clashes.empty?
++
++    @io << "#ifndef #{wanted.macro}\n#error \"The real header came before its Partial, and it defines #{wanted.clashes.join( ', ' )}\"\n#endif\n"
++  end
++
+   def _wrote(function:)
+     @last_was_function = function
+     @written           = true
+diff --git a/lib/ceedling/partials/include_groups.rb b/lib/ceedling/partials/include_groups.rb
+index 7dcd9243f..a42a5f525 100644
+--- a/lib/ceedling/partials/include_groups.rb
++++ b/lib/ceedling/partials/include_groups.rb
+@@ -12,9 +12,10 @@ module Partials
+   IncludeGroups = Struct.new(
+     :leading,   # Array of Include ahead of the module's own content
+     :following, # Array of Include the source names after the module's header
++    :closing,   # Array of Include after everything else, in a second form alone
+     keyword_init: true
+   ) do
+-    def initialize(leading: [], following: [])
++    def initialize(leading: [], following: [], closing: [])
+       super
+     end
+ 
+@@ -31,7 +32,7 @@ module Partials
+ 
+     # Both groups as include directives, for a freshness record
+     def to_record()
+-      return { leading: leading.map( &:to_s ), following: following.map( &:to_s ) }
++      return { leading: leading.map( &:to_s ), following: following.map( &:to_s ), closing: closing.map( &:to_s ) }
+     end
+   end unless const_defined?(:IncludeGroups, false)
+ end
+diff --git a/lib/ceedling/partials/partializer.rb b/lib/ceedling/partials/partializer.rb
+index d1c2b311a..cc203195c 100644
+--- a/lib/ceedling/partials/partializer.rb
++++ b/lib/ceedling/partials/partializer.rb
+@@ -18,6 +18,7 @@ require 'ceedling/filesystem/path_matcher'
+ require 'ceedling/filesystem/project_paths'
+ require 'ceedling/filesystem/path_mirror'
+ require 'ceedling/encodinator'
++require 'ceedling/includes/header_search'
+ require 'ceedling/reportinator'
+ 
+ class Partializer
+@@ -214,7 +215,7 @@ class Partializer
+   #
+   # The source is then found by way of the resolved header, so a bare module name
+   # cannot pair one module's header with another module's source.
+-  def populate_filepaths(configs, collection: nil, test_filepath: nil)
++  def populate_filepaths(configs, search: nil, collection: nil, test_filepath: nil)
+     configs.each do |_module, config|
+       # Every partial involves processing header files
+       config.header.filepath = @file_finder.find_header_file(_module, :ignore, collection: collection)
+@@ -225,12 +226,23 @@ class Partializer
+         config.source.filepath = _find_module_source(_module, config.header.filepath)
+       end
+ 
++      if config.header.filepath.nil? && (joined = _joined_header( _module, search ))
++        config.source.filepath ? config.header.joined = joined.first : config.header.filepath = joined.last
++      end
++
+       _validate_named_directory_resolved!(_module, config.header.filepath || config.source.filepath, test_filepath)
+     end
+ 
+     return configs
+   end
+ 
++  def _joined_header(_module, search)
++    return nil if search.nil?
++
++    text = @configurator.extension_header.candidates( _module ).find { |candidate| search.joins?( candidate ) }
++    return text && [text, HeaderSearch.normalized( search.header_candidates( text ).first )]
++  end
++
+   # A module named by directory was spelled out by its author, so it is looked up
+   # verbatim with no fallback. A bare name is narrowed by its resolved header's own
+   # directory, which is what keeps one module's header from pairing with another
+@@ -284,14 +296,14 @@ class Partializer
+   # every other partialized module's include is dropped.
+   #
+   # When `test:` is provided, logs the resulting includes at OBNOXIOUS.
+-  def remap_implementation_header_includes(name:, source_includes:, partials:, header_includes: [], types_header: nil, test: nil)
++  def remap_implementation_header_includes(name:, source_includes:, partials:, header_includes: [], types_header: nil, test: nil, second: false)
+     _remap_include_groups(
+       name:        name,
+       source:      source_includes,
+       header:      header_includes,
+       partials:    partials,
+       replacement: types_header,
+-      others:      :drop,
++      others:      second ? :mock_or_real : :drop,
+       noun:        'Header includes to inject for testable Partial',
+       test:        test
+     )
+@@ -302,14 +314,14 @@ class Partializer
+   # in one test file still gets exactly one definition of each of its types.
+   #
+   # When `test:` is provided, logs the resulting includes at OBNOXIOUS.
+-  def remap_interface_header_includes(name:, source_includes:, partials:, header_includes: [], types_header: nil, test: nil)
++  def remap_interface_header_includes(name:, source_includes:, partials:, header_includes: [], types_header: nil, test: nil, second: false)
+     _remap_include_groups(
+       name:        name,
+       source:      source_includes,
+       header:      header_includes,
+       partials:    partials,
+       replacement: types_header,
+-      others:      :drop,
++      others:      second ? :mock_or_real : :drop,
+       noun:        'Header includes to inject for mockable Partial',
+       test:        test
+     )
+@@ -333,6 +345,14 @@ class Partializer
+     )
+   end
+ 
++  # Every mocked module's interface, for the end of an implementation header's second form. A
++  # real header kept there can lead to a mocked module's own header, and an interface that
++  # comes after such a header reports the inline functions that would answer for its mocks.
++  def closing_interfaces(name, partials)
++    mocked = partials.select { |_module, config| _module != name && config.mocks.type }.keys
++    return mocked.map { |_module| UserInclude.new( @file_path_utils.form_partial_interface_header_filename( _module ) ) }
++  end
++
+   # Includes the shared types header carries so the extracted types resolve wherever that file
+   # lands. Nothing replaces this module's own header here -- the types header cannot include
+   # itself -- so it is simply dropped. Another partialized module is redirected to its generated
+@@ -340,14 +360,14 @@ class Partializer
+   # very content that module's own Partial replaced.
+   #
+   # When `test:` is provided, logs the resulting includes at OBNOXIOUS.
+-  def remap_types_header_includes(name:, source_includes:, partials:, header_includes: [], test: nil)
++  def remap_types_header_includes(name:, source_includes:, partials:, header_includes: [], test: nil, second: false)
+     _remap_include_groups(
+       name:        name,
+       source:      source_includes,
+       header:      header_includes,
+       partials:    partials,
+       replacement: nil,
+-      others:      :mock_or_drop,
++      others:      second ? :mock_or_real : :mock_or_drop,
+       noun:        'Dependency includes to carry into the shared types header for Partial',
+       test:        test
+     )
+@@ -942,13 +962,16 @@ class Partializer
+     _includes = includes.clone()
+ 
+     # A nil replacement strips this module's own header and substitutes nothing.
++    # The real header goes where the module's own #include stood, which the splice then drops
++    joined    = others == :mock_or_real ? partials[name]&.header&.joined : nil
++    own       = _includes.index { |include| _own_header?( include, name, partials ) }
+     _includes = splice_in_replacement( includes: _includes, name: name, replacement: replacement, partials: partials )
+ 
+     _includes =
+       case others
+       when :drop
+         remove_matching_includes( includes: _includes, modules: (partials.keys - [name]), partials: partials )
+-      when :mock_or_keep, :mock_or_drop
++      when :mock_or_keep, :mock_or_drop, :mock_or_real
+         # The types header differs from the generated source in two ways at once, which is why
+         # both flags below read from one condition.
+         #
+@@ -960,14 +983,14 @@ class Partializer
+         #
+         # And it drops an unmocked partialized dependency rather than keeping its real header,
+         # which would reintroduce content that module's own Partial replaced.
+-        shared_types_header = ( others == :mock_or_drop )
++        shared_types_header = ( others != :mock_or_keep )
+ 
+         _redirect_mocked_partials(
+           includes: _includes,
+           original: includes,
+           name: name,
+           partials: partials,
+-          drop_unmocked: shared_types_header,
++          drop_unmocked: ( others == :mock_or_drop ),
+           skip_self: shared_types_header,
+           replacement: replacement
+         )
+@@ -975,6 +998,9 @@ class Partializer
+         PartializerRuntime.raise_on_option( others )
+       end
+ 
++    _includes.insert( [own || -1, _includes.length].min, UserInclude.new( joined, include_path: joined ) ) if joined
++    _lead_with_mocks( _includes, name, partials ) if others == :mock_or_real
++
+     # Remove any duplicates, and fallback's unresolved text beside the header it names
+     Includes.sanitize!(_includes)
+     Includes.drop_shadowed!(_includes)
+@@ -1018,6 +1044,26 @@ class Partializer
+     remove_matching_includes( includes: includes, modules: retired, partials: partials )
+   end
+ 
++  # A real header the second form keeps can lead to the real header of a mocked module, whose
++  # inline functions would answer in place of the mock. Each mock's interface claims that
++  # header's guard, so every interface goes ahead of the first real header kept.
++  def _lead_with_mocks(includes, name, partials)
++    tested = partials.reject { |_module, config| _module == name || config.mocks.type }.keys
++    index  = includes.index { |include| tested.any? { |_module| _names_module?( include, _module, partials ) } }
++    return if index.nil?
++
++    partials.select { |_module, config| _module != name && config.mocks.type }.each_key do |_module|
++      header = @file_path_utils.form_partial_interface_header_filename( _module )
++      next if includes[0...index].any? { |include| include.filename == File.basename( header ) }
++      # A mocked module whose own header needs another Partial module can't go ahead of it
++      own = partials[_module].header.includes + partials[_module].source.includes
++      next if (partials.keys - [_module]).any? { |other| own.any? { |include| _names_module?( include, other, partials ) } }
++
++      includes.insert( index, UserInclude.new( header ) )
++      index += 1
++    end
++  end
++
+   # Whether a list names a partialized module. The module being generated is named by the
+   # place a source that never includes its own header holds for it, too.
+   def _named_in?(includes, _module, name, partials)
+diff --git a/lib/ceedling/partials/partials.rb b/lib/ceedling/partials/partials.rb
+index e6a27e1aa..9a3a6b78e 100644
+--- a/lib/ceedling/partials/partials.rb
++++ b/lib/ceedling/partials/partials.rb
+@@ -43,11 +43,11 @@ module Partials
+   # - `fallback`: true when this file was preprocessed without -fdirectives-only.
+   ConfigFileInfo = Struct.new(
+     :filepath, :raw_directives_only_filepath, :assembled_filepath, :raw_expansion_filepath, :expansion_filepath,
+-    :fallback, :includes, keyword_init: true
++    :fallback, :includes, :joined, keyword_init: true
+   ) do
+     def initialize(
+         filepath: nil, raw_directives_only_filepath: nil, assembled_filepath: nil, raw_expansion_filepath: nil,
+-        expansion_filepath: nil, fallback: false, includes: []
++        expansion_filepath: nil, fallback: false, includes: [], joined: nil
+       )
+       super
+     end
+diff --git a/lib/ceedling/partials/second_form.rb b/lib/ceedling/partials/second_form.rb
+new file mode 100644
+index 000000000..dffe8e9c3
+--- /dev/null
++++ b/lib/ceedling/partials/second_form.rb
+@@ -0,0 +1,10 @@
++module Partials
++  # Selects a generated header's second form, for a file its first form doesn't compile
++  SECOND_FORM_MACRO = 'CEEDLING_PARTIALS_SECOND_FORM' unless const_defined?(:SECOND_FORM_MACRO, false)
++
++  # A generated header holding both forms, each whole, so the first reads as if it stood alone
++  def self.both_forms(first, second)
++    return first if second.nil? or first == second
++    return "#ifndef #{SECOND_FORM_MACRO}\n#{first}#else\n#{second}#endif\n"
++  end
++end
+diff --git a/lib/ceedling/test_invoker/partials_manager.rb b/lib/ceedling/test_invoker/partials_manager.rb
+index d7ce487aa..fee274319 100644
+--- a/lib/ceedling/test_invoker/partials_manager.rb
++++ b/lib/ceedling/test_invoker/partials_manager.rb
+@@ -86,6 +86,7 @@ class PartialsManager
+         selection:    { tests: config.tests.to_h, mocks: config.mocks.to_h },
+         include_guard: module_include_guard,
+         types_includes:       record_includes[:types].to_record,
++        second_includes:      record_includes[:second].transform_values( &:to_record ),
+         impl_header_includes: record_includes[:impl_header].to_record,
+         impl_source_includes: record_includes[:impl_source].map( &:to_s ),
+         interface_includes:   record_includes[:interface].to_record
+@@ -128,6 +129,7 @@ class PartialsManager
+             output_path:        testable.paths[:partials],
+             includes:           includes[:types].leading,
+             following_includes: includes[:types].following,
++            second:             includes[:second][:types],
+             include_guard:      module_include_guard
+           )
+         end
+@@ -175,6 +177,7 @@ class PartialsManager
+             c_module:                  module_contents,
+             header_includes:           includes[:impl_header].leading,
+             header_following_includes: includes[:impl_header].following,
++            second:                    includes[:second][:impl_header],
+             source_includes:           includes[:impl_source],
+             output_path:               testable.paths[:partials],
+             include_guard:             module_include_guard,
+@@ -204,6 +207,7 @@ class PartialsManager
+             function_declarations: interface,
+             includes:              includes[:interface].leading,
+             following_includes:    includes[:interface].following,
++            second:                includes[:second][:interface],
+             c_module:              module_contents,
+             output_path:           testable.paths[:partials],
+             include_guard:         module_include_guard,
+@@ -361,6 +365,19 @@ class PartialsManager
+       types:       @partializer.remap_types_header_includes( **split ),
+       impl_header: @partializer.remap_implementation_header_includes( **split, types_header: types_header ),
+       impl_source: @partializer.remap_implementation_source_includes( **common, includes: spelled[:source] + spelled[:header] ),
++      interface:   @partializer.remap_interface_header_includes( **split, types_header: types_header ),
++      second:      second_form_includes( { **split, test: nil, second: true }, types_header )
++    }
++  end
++
++  # The includes of each generated header's second form (see Partials.both_forms)
++  def second_form_includes(split, types_header)
++    impl_header = @partializer.remap_implementation_header_includes( **split, types_header: types_header )
++    impl_header.closing = @partializer.closing_interfaces( split[:name], split[:partials] )
++
++    return {
++      types:       @partializer.remap_types_header_includes( **split ),
++      impl_header: impl_header,
+       interface:   @partializer.remap_interface_header_includes( **split, types_header: types_header )
+     }
+   end
+diff --git a/lib/ceedling/test_invoker/test_build_executor.rb b/lib/ceedling/test_invoker/test_build_executor.rb
+index f3a2a213e..bedd05d06 100644
+--- a/lib/ceedling/test_invoker/test_build_executor.rb
++++ b/lib/ceedling/test_invoker/test_build_executor.rb
+@@ -8,6 +8,7 @@
+ require 'set'
+ require 'ceedling/constants'
+ require 'ceedling/exceptions'
++require 'ceedling/partials/second_form'
+ require 'ceedling/filesystem/file_path_utils'
+ require 'ceedling/paths/mock_naminator'
+ require 'ceedling/test_invoker/test_invoker_types'
+@@ -803,11 +804,7 @@ class TestBuildExecutor
+       if shadowed_header
+         compile_failure = compile_isolated_source( arg_hash: arg_hash, testable: testable, header: shadowed_header )
+       else
+-        begin
+-          @generator.generate_object_file_c( **arg_hash )
+-        rescue ShellException => ex
+-          compile_failure = ex
+-        end
++        arg_hash, compile_failure = compile_partial_forms( arg_hash, testable )
+       end
+ 
+       # gcc's dependency output is a side effect of preprocessing -- already written to
+@@ -877,6 +874,25 @@ class TestBuildExecutor
+     true
+   end
+ 
++  # Compiles with the generated Partial headers in their first form, then, only if that fails,
++  # in their second. The first form goes first each time, so an object's form follows from the
++  # files alone and not from the builds before.
++  def compile_partial_forms(arg_hash, testable)
++    @generator.generate_object_file_c( **arg_hash )
++    return arg_hash, nil
++  rescue ShellException => first
++    return arg_hash, first if testable.partials.configs.empty?
++
++    second = arg_hash.merge( defines: arg_hash[:defines] + [Partials::SECOND_FORM_MACRO] )
++    begin
++      @generator.generate_object_file_c( **second )
++    rescue ShellException
++      return arg_hash, first
++    end
++    $exit_code = nil if first.shell_result && $exit_code == first.shell_result[:exit_code]
++    return second, nil
++  end
++
+   # The mocked header `source` would reach directly in place of its mock, or nil.
+   #
+   # With :treat_inlines set to :include, CMock writes an inline-stripped copy of a mocked
+diff --git a/lib/ceedling/test_invoker/test_build_planner.rb b/lib/ceedling/test_invoker/test_build_planner.rb
+index 0778b1d27..3c97ce296 100644
+--- a/lib/ceedling/test_invoker/test_build_planner.rb
++++ b/lib/ceedling/test_invoker/test_build_planner.rb
+@@ -98,7 +98,7 @@ class TestBuildPlanner
+ 
+       partials_configs = {}
+       if @configurator.project_use_partials
+-        partials_configs = assemble_partials_config( filepath: filepath, testable: testable )
++        partials_configs = assemble_partials_config( filepath: filepath, testable: testable, search: collection )
+       end
+ 
+       # `pre_test` runs outside the lock -- it's a plugin hook, not a write into
+@@ -230,11 +230,12 @@ class TestBuildPlanner
+   # it gets. A module can be named by path and sit at any depth below a search path,
+   # which is why this is the prioritized whole collection rather than the immediate
+   # contents a compiler's own -I search would list.
+-  def assemble_partials_config(filepath:, testable:)
++  def assemble_partials_config(filepath:, testable:, search: nil)
+     configs = @test_context_extractor.lookup_partials_config( filepath )
+ 
+     return @partializer.populate_filepaths(
+       configs,
++      search:        search,
+       collection:    @include_pathinator.prioritized_header_files( testable.search_paths ),
+       test_filepath: filepath
+     )
+@@ -314,7 +315,10 @@ class TestBuildPlanner
+     # same generated basename would then collide as "ambiguous," even though each
+     # unambiguously belongs to its own test.
+     partials.tests.each do |_module|
+-      sources << @file_finder.find_build_input_file( filepath: _module, complain: :ignore, context: context, test: test_name )
++      named = @file_finder.find_build_input_file( filepath: _module, complain: :ignore, context: context, test: test_name )
++      own   = partials.configs[_module]&.source&.filepath
++      # `copy.s` beside `copy.c` builds to the same object, and the Partial stands in for both
++      sources << (own.nil? || named&.ext( '' ) == own.ext( '' ) ? named : own)
+     end
+ 
+     sources = sources.compact.uniq

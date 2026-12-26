@@ -1,0 +1,40 @@
+note: "Flags force the project's build/config.h into every compile with -include. src/config.h, a module, has the same include guard"
+variants:
+  every_stage: { flags: { test: { compile: ["-include", "gen/autoconf.h"] } } }
+  compile_only: { flags: { test: { preprocess: [], compile: ["-include", "gen/autoconf.h"] } } }
+tree:
+  gen/autoconf.h: |
+    #ifndef CONFIG_H
+    #define CONFIG_H
+    #define CONFIG_UART 1
+    #endif
+  src/config.h: |
+    #ifndef CONFIG_H
+    #define CONFIG_H
+    typedef enum { CFG_A, CFG_B } cfg_key_t;
+    int config_get(cfg_key_t key);
+    #endif
+  src/net.h: |
+    #ifndef NET_H
+    #define NET_H
+    #include "config.h"
+    #define NET_OK 4
+    #endif
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "config.h"
+    int a_run(void) { return config_get(CFG_B) + 1; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "net.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(config)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { config_get_ExpectAndReturn(CFG_B, NET_OK); TEST_ASSERT_EQUAL(5, a_run()); }

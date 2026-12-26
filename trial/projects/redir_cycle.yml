@@ -1,0 +1,37 @@
+note: x.h and y.h include each other. y.h needs x's type. Both are tested, or one is mocked
+orders:
+  both_tested_xy: ['#include TEST_PARTIAL_MODULE(x)', '#include TEST_PARTIAL_MODULE(y)']
+  both_tested_yx: ['#include TEST_PARTIAL_MODULE(y)', '#include TEST_PARTIAL_MODULE(x)']
+tree:
+  src/x.h: |
+    #ifndef X_H
+    #define X_H
+    typedef struct { int v; } x_t;
+    #include "y.h"
+    int x_run(x_t *x);
+    int x_use(y_t *y);
+    #endif
+  src/y.h: |
+    #ifndef Y_H
+    #define Y_H
+    #include "x.h"
+    typedef struct { x_t *owner; } y_t;
+    int y_run(y_t *y);
+    #endif
+  src/x.c: |
+    #include "x.h"
+    int x_run(x_t *x) { return x->v; }
+    int x_use(y_t *y) { return y_run(y); }
+  src/y.c: |
+    #include "x.h"
+    #include "y.h"
+    int y_run(y_t *y) { return x_run(y->owner) + 1; }
+  test/test_xy.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(x, x_run, x_use)
+    TEST_PARTIAL_CONFIG(y, y_run, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_xy(void) { x_t x = { 4 }; y_t y = { &x }; TEST_ASSERT_EQUAL(5, x_use(&y)); }

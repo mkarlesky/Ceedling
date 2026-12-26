@@ -1,0 +1,40 @@
+note: a and log are tested, lock is mocked. lock.h includes log.h but its interface needs none of its types
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    typedef struct { int level; } log_cfg_t;
+    int log_level(void);
+    static inline int log_clamp(int v) { return v > 9 ? 9 : v; }
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_level(void) { log_cfg_t c = { 20 }; return c.level; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(int op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(int op) { return op; }
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "lock.h"
+    #include "log.h"
+    int a_run(void) { return lock_take(1) + log_clamp(log_level()); }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { lock_take_ExpectAndReturn(1, 1); TEST_ASSERT_EQUAL(10, a_run()); }

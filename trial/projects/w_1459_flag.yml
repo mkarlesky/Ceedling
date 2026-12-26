@@ -1,0 +1,36 @@
+---
+note: "#1459 with -I. given by :flags, and by TEST_INCLUDE_PATH()"
+project:
+  paths:
+    include:
+    - src
+  flags:
+    test:
+      compile:
+      - "-I."
+      preprocess:
+      - "-I."
+orders:
+  flag:
+  - ''
+  directive:
+  - TEST_INCLUDE_PATH(".")
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef enum { S_LOW, S_HIGH } sensor_e;
+    int sensor_read(sensor_e s);
+    #endif
+  src/drivers/sensor.c: |
+    #include "src/drivers/sensor.h"
+    static int sensor_scale(sensor_e s) { return s * 2; }
+    int sensor_read(sensor_e s) { return sensor_scale(s); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    #include TEST_PARTIAL_ALL_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_s(void) { TEST_ASSERT_EQUAL(2, sensor_scale(S_HIGH)); }

@@ -1,0 +1,101 @@
+---
+note: 'A tree as teams have it: a generated config, a vendor library with same-named headers, extern "C", #pragma once beside guards, #ifdef on a module''s guard, a long module name, a macro that holds a type, a packed struct, and per-test defines'
+project:
+  paths:
+    source:
+    - src/**
+    - vendor/**
+    include:
+    - gen
+    - "./src"
+    - vendor/**
+  defines:
+    test:
+      test_driver:
+      - PLATFORM_HOST
+  flags:
+    test:
+      compile:
+      - "-std=c99"
+      - "-pedantic"
+      - "-Wall"
+      - "-Wextra"
+      - "-Wundef"
+      - "-Werror"
+      - "-include"
+      - gen/config.h
+orders:
+  both_tested:
+  - "#define BASE 1"
+  - "#include TEST_PARTIAL_ALL_MODULE(uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver)"
+  - "#include TEST_PARTIAL_ALL_MODULE(ring)"
+  both_tested_swapped:
+  - "#define BASE 1"
+  - "#include TEST_PARTIAL_ALL_MODULE(ring)"
+  - "#include TEST_PARTIAL_ALL_MODULE(uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver)"
+tree:
+  gen/config.h: |
+    #pragma once
+    #define CFG_CHANNELS 3
+    #define CFG_WORD unsigned short
+  vendor/acme/inc/config.h: |
+    #ifndef ACME_CONFIG_H
+    #define ACME_CONFIG_H
+    #define ACME 1
+    #endif
+  vendor/acme/inc/acme.h: |
+    #ifndef ACME_H
+    #define ACME_H
+    #include "config.h"
+    #ifdef __cplusplus
+    extern "C" {
+    #endif
+    typedef struct { int id; } acme_t;
+    int acme_send(const acme_t *a);
+    #ifdef __cplusplus
+    }
+    #endif
+    #endif
+  vendor/acme/src/acme.c: |
+    #include "acme.h"
+    int acme_send(const acme_t *a) { return a->id; }
+  ? src/uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver.h
+  : |
+    #ifndef DRIVER_H
+    #define DRIVER_H
+    #include "config.h"
+    #include "acme.h"
+    typedef CFG_WORD word_t;
+    typedef struct __attribute__((packed)) { char tag; word_t data[CFG_CHANNELS]; } frame_t;
+    int frame_sum(const frame_t *f);
+    #define FRAME_SIZE sizeof(frame_t)
+    #define FRAME_T frame_t
+    #endif
+  ? src/uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver.c
+  : |
+    #include "uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver.h"
+    #include "ring.h"
+    static int add(int a, int b) { return a + b; }
+    int frame_sum(const frame_t *f) { int s = ring_level(); for (int i = 0; i < CFG_CHANNELS; i++) { s = add(s, f->data[i]); } return s; }
+  src/ring.h: |
+    #pragma once
+    #ifdef DRIVER_H
+    #define RING_AFTER_DRIVER 1
+    #else
+    #define RING_AFTER_DRIVER 0
+    #endif
+    typedef enum { RING_IDLE, RING_BUSY } ring_state_t;
+    int ring_level(void);
+  src/ring.c: |
+    #include "ring.h"
+    #include "uart_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_peripheral_abstraction_driver.h"
+    static ring_state_t state = RING_BUSY;
+    int ring_level(void) { return state + RING_AFTER_DRIVER; }
+  test/test_driver.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    #include "acme.h"
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_sum(void) { FRAME_T f = { 'a', { 1, 2, 3 } }; TEST_ASSERT_EQUAL(7, FRAME_SIZE); TEST_ASSERT_EQUAL(BASE + 6, frame_sum(&f)); }

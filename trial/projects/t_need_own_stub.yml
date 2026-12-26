@@ -1,0 +1,33 @@
+note: "lock.h forward-declares log.h's struct, and lock.c includes log.h. The test defines its own static log_flush(), which log.h declares"
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    struct log_s { int level; };
+    int log_level(void);
+    void log_flush(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_level(void) { return 4; }
+    void log_flush(void) { }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    struct log_s;
+    int lock_take(struct log_s *log);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(struct log_s *log) { return log ? log->level : 5; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+    #include TEST_PARTIAL_MODULE(log)
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    static int log_flush(void) { return 7; }
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { TEST_ASSERT_EQUAL(12, lock_take(0) + log_flush()); }

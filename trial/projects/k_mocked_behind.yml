@@ -1,0 +1,42 @@
+note: "log.h includes timer.h, which the test mocks with CMock and which holds an inline function"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "timer.h"
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(timer_now()); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(int op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(int op) { return op; }
+  src/timer.h: |
+    #ifndef TIMER_H
+    #define TIMER_H
+    int timer_now(void);
+    static inline int timer_twice(void) { return 2 * timer_now(); }
+    #endif
+  src/timer.c: |
+    #include "timer.h"
+    int timer_now(void) { return 1; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "mock_timer.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { timer_now_ExpectAndReturn(4); lock_take_ExpectAndReturn(4, 2); TEST_ASSERT_EQUAL(2, log_level()); }

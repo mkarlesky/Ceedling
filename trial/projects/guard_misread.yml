@@ -1,0 +1,27 @@
+note: "b.h uses #pragma once and opens with a setting's default. Ceedling reads B_MAX as its guard. The test file includes cfg.h, which sets B_MAX"
+tree:
+  src/cfg.h: "#pragma once\n#define B_MAX 9\n"
+  src/a.h: "int a_run(void);\n"
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { b_t b = b_status(); return b.n; }
+  src/b.h: |
+    #pragma once
+    #ifndef B_MAX
+    #define B_MAX 4
+    #endif
+    typedef struct { int n; } b_t;
+    b_t b_status(void);
+  src/b.c: |
+    #include "b.h"
+    b_t b_status(void) { b_t b = { B_MAX }; return b; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "cfg.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_t b = { 5 }; b_status_ExpectAndReturn(b); TEST_ASSERT_EQUAL(5, a_run()); }

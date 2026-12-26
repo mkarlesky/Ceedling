@@ -1,0 +1,46 @@
+note: "status.h defines codes and then includes comm.h, which uses them in a struct. Both are mocked. status.h has no type, only macros"
+project: { cmock: { plugins: [":ignore"] } }
+orders:
+  status_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(status)', '#include MOCK_PARTIAL_PUBLIC_MODULE(comm)']
+  comm_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(comm)', '#include MOCK_PARTIAL_PUBLIC_MODULE(status)']
+  status_alone: ['#include MOCK_PARTIAL_PUBLIC_MODULE(status)']
+tree:
+  src/status.h: |
+    #ifndef STATUS_H
+    #define STATUS_H
+    #define STATUS_LINES 4
+    #include "comm.h"
+    int status_get(void);
+    void status_send(comm_frame_t *frame);
+    #endif
+  src/comm.h: |
+    #ifndef COMM_H
+    #define COMM_H
+    #include "status.h"
+    typedef struct { char lines[STATUS_LINES]; } comm_frame_t;
+    int comm_send(comm_frame_t *frame);
+    #endif
+  src/status.c: |
+    #include "status.h"
+    int status_get(void) { return 1; }
+    void status_send(comm_frame_t *frame) { comm_send(frame); }
+  src/comm.c: |
+    #include "status.h"
+    int comm_send(comm_frame_t *frame) { return frame->lines[0]; }
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    int app_run(void);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    #include "status.h"
+    int app_run(void) { return status_get() + 1; }
+  test/test_app.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(app)
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { status_get_ExpectAndReturn(1); TEST_ASSERT_EQUAL(2, app_run()); }

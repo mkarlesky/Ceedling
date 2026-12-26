@@ -1,0 +1,20 @@
+note: "As t_join_real_after, with the real header ahead of the Partial, brought in by a header a macro names"
+project: { paths: { include: ["."] } }
+tree:
+  src/drivers/sensor.h: |
+    #pragma once
+    typedef struct { int raw; } sensor_t;
+    int sensor_read(int raw);
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_scale(int raw) { return raw * 2; }
+    int sensor_read(int raw) { sensor_t s = { raw }; return sensor_scale(s.raw); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #define SENSOR_HEADER "src/drivers/sensor.h"
+    #include SENSOR_HEADER
+    #include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { sensor_t s = { 3 }; TEST_ASSERT_EQUAL(6, sensor_scale(s.raw)); }

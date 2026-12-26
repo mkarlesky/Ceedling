@@ -1,0 +1,36 @@
+note: "Builds on master. b.h uses #pragma once. a is tested, b is mocked, and both headers have types and macros. Each variant is one layout. The second build follows a touch of b.h"
+variants:
+  plain: {}
+  fallback: { test_build: { preprocess_force_fallback: true } }
+steps: [ { build: 'test:all' }, { touch: 'src/b/b.h', build: 'test:all' } ]
+tree:
+  src/a/a.h: |
+    #ifndef A_H
+    #define A_H
+    #include "b.h"
+    typedef struct { int total; } a_t;
+    #define A_STEP 2
+    int a_run(a_t *a);
+    #endif
+  src/a/a.c: |
+    #include "a.h"
+    static int a_step(void) { return A_STEP; }
+    int a_run(a_t *a) { a->total = a_step() + b_status(0); return a->total; }
+  src/b/b.h: |
+    #pragma once
+    #define B_N 3
+    typedef struct { int n[B_N]; } b_t;
+    enum b_mode { B_ON, B_OFF };
+    int b_status(b_t *b);
+    static inline int b_first(b_t *b) { return b->n[0]; }
+  src/b/b.c: |
+    #include "b.h"
+    int b_status(b_t *b) { return b->n[0]; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { a_t a; b_t b = { { B_ON } }; b_status_ExpectAndReturn(0, 5); TEST_ASSERT_EQUAL(7, a_run(&a)); TEST_ASSERT_EQUAL(0, b.n[0]); }

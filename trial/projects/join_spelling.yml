@@ -1,0 +1,32 @@
+note: "The join answers ./src/drivers/sensor.h. A second Partial module includes the header beside it, and the second and third builds change it, then nothing"
+project: { paths: { include: ['.'] } }
+steps: [ { build: 'test:all' }, { build: 'test:all' }, { touch: 'src/drivers/sensor.h', build: 'test:all' } ]
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef enum { SENSOR_IDLE, SENSOR_BUSY } sensor_state_t;
+    sensor_state_t sensor_read(void);
+    static inline int sensor_twice(int v) { return 2 * v; }
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    sensor_state_t sensor_read(void) { return SENSOR_IDLE; }
+  src/drivers/ctrl.h: |
+    #ifndef CTRL_H
+    #define CTRL_H
+    #include "sensor.h"
+    int ctrl_run(sensor_state_t s);
+    #endif
+  src/drivers/ctrl.c: |
+    #include "ctrl.h"
+    #include "sensor.h"
+    int ctrl_run(sensor_state_t s) { return s + sensor_twice(sensor_read()); }
+  test/test_ctrl.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, ctrl)
+    #include MOCK_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { sensor_read_ExpectAndReturn(SENSOR_BUSY); TEST_ASSERT_EQUAL(3, ctrl_run(SENSOR_BUSY)); }

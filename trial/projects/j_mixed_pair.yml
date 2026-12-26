@@ -1,0 +1,30 @@
+note: "Master pairs the vendor header, whose directory is a search path, with the src source. The test expects the vendor header's value"
+project: { paths: { source: ["src/**", "vendor/**"], include: ["src", "vendor/**"] } }
+tree:
+  src/sensor/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 1
+    int sensor_read(void);
+    #endif
+  src/sensor/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(void) { return SENSOR_K; }
+    int sensor_read(void) { return sensor_k(); }
+  vendor/acme/sensor/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 2
+    int sensor_read(void);
+    #endif
+  vendor/acme/sensor/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(void) { return SENSOR_K; }
+    int sensor_read(void) { return sensor_k(); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(sensor, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { TEST_ASSERT_EQUAL(2, sensor_k()); }

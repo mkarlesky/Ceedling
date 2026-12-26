@@ -1,0 +1,29 @@
+note: "log is mocked. log.h needs a setting that lock.h defines just before it includes log.h, and the test names lock first"
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #ifndef LOG_DEPTH
+    #define LOG_DEPTH 2
+    #endif
+    typedef struct { int ring[LOG_DEPTH]; } log_t;
+    int log_size(void);
+    #endif
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #define LOG_DEPTH 8
+    #include "log.h"
+    int lock_take(void);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(void) { return log_size() + (int)(sizeof(log_t) / sizeof(int)); }
+  test/test_lock.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_take(void) { log_size_ExpectAndReturn(1); TEST_ASSERT_EQUAL(3, lock_take()); }

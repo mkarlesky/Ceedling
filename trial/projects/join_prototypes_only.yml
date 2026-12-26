@@ -1,0 +1,24 @@
+note: "The header is reached only by the join, and holds prototypes alone, so master builds the module as one without a header"
+project: { paths: { include: ['.'] } }
+steps: [ { build: 'test:all' }, { touch: 'src/drivers/sensor.h', build: 'test:all' } ]
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    int sensor_read(void);
+    int sensor_twice(void);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { return 1; }
+    int sensor_twice(void) { return 2 * sensor_read(); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_MODULE_AT(src/drivers, sensor)
+    TEST_PARTIAL_CONFIG_AT(src/drivers, sensor, sensor_twice, )
+    #include MOCK_PARTIAL_MODULE_AT(src/drivers, sensor)
+    MOCK_PARTIAL_CONFIG_AT(src/drivers, sensor, sensor_read, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_twice(void) { sensor_read_ExpectAndReturn(4); TEST_ASSERT_EQUAL(8, sensor_twice()); }

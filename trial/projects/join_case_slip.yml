@@ -1,0 +1,25 @@
+note: "sensor.h comes through :files. The search path holds a header differing only in letter case"
+project: { paths: { include: ['src/app'], source: ['src/drv'] }, files: { include: ['+:src/drv/sensor.h'] } }
+tree:
+  src/drv/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int v; } sensor_val_t;
+    #define SENSOR_WHO 1
+    int sensor_read(void);
+    #endif
+  src/drv/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { sensor_val_t v = { SENSOR_WHO }; return v.v; }
+  src/app/Sensor.h: |
+    #ifndef APP_SENSOR_H
+    #define APP_SENSOR_H
+    int app_sensor(void);
+    #endif
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_read(void) { sensor_val_t v = { 1 }; TEST_ASSERT_EQUAL(v.v, sensor_read()); }

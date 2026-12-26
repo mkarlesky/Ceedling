@@ -1,0 +1,47 @@
+note: "#1465, where log.h spells the type lock.h needs in several ways"
+orders:
+  plain: ['typedef int log_op_t;']
+  function_type: ['typedef int log_fn_t(int);', '#define log_op_t log_fn_t *']
+  function_type_only: ['typedef int log_op_t(int);']
+  pointer_const: ['typedef int (* const log_op_t)(int);']
+  pointer_call: ['#define LOG_CALL', 'typedef int (LOG_CALL *log_op_t)(int);']
+  pointer_array: ['typedef int (*log_op_t[2])(int);']
+  nested: ['typedef struct { struct { union { int a; char b; } u; } s; } log_op_t;']
+  two_names: ['typedef struct log_s { int a; } *log_op_p, log_op_t;']
+  bit_field: ['typedef struct { unsigned a : 3, b : 5; } log_op_t;']
+  array_expr: ['typedef char log_op_t[sizeof(int) * (2 + 1)];']
+  static_assert: ['_Static_assert(sizeof(int) == 4, "log {");', 'typedef int log_op_t;']
+  extern_c: ['#ifdef __cplusplus', 'extern "C" {', '#endif', 'typedef int log_op_t;', '#ifdef __cplusplus', '}', '#endif']
+  table_macro: ['#define LOG_OPS(X) X(LOG_A) X(LOG_B)', '#define LOG_X(n) n,', 'typedef enum { LOG_OPS(LOG_X) LOG_N } log_op_t;']
+  quote_char: ["#define LOG_QUOTE '\"'  /* \" */", 'typedef int log_op_t;']
+  typeof_attr: ['typedef __typeof__(int) __attribute__((aligned(4))) log_op_t;']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    @ORDER@
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(0); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t *op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t *op) { return op != 0; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_MODULE(log)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_IgnoreAndReturn(2); TEST_ASSERT_EQUAL(2, log_level()); }
+project: { cmock: { plugins: [":ignore"] } }

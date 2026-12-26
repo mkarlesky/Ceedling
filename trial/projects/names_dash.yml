@@ -1,0 +1,15 @@
+note: "Module name 'my-sensor' under both directives. Its real header arrives first in one order"
+orders:
+  bare: ['#include TEST_PARTIAL_PUBLIC_MODULE(my-sensor)']
+  at: ['#include TEST_PARTIAL_PUBLIC_MODULE_AT(drv, my-sensor)']
+  real_first: ['#include "my-sensor.h"', '#include TEST_PARTIAL_PUBLIC_MODULE(my-sensor)']
+tree:
+  "src/drv/my-sensor.h": "#ifndef M_H\n#define M_H\ntypedef struct { int v; } m_t;\nint m_read(m_t *m);\n#endif\n"
+  "src/drv/my-sensor.c": "#include \"my-sensor.h\"\nint m_read(m_t *m) { return m->v; }\n"
+  test/test_m.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_m(void) { m_t m = { 6 }; TEST_ASSERT_EQUAL(6, m_read(&m)); }

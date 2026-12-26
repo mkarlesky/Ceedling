@@ -1,0 +1,37 @@
+note: "Two sensor modules. Each search path order asks for one by a trailing directory"
+variants:
+  src_first: { paths: { source: ["src/**", "vendor/**"], include: ["src", "vendor/acme"] } }
+  vendor_first: { paths: { source: ["vendor/**", "src/**"], include: ["vendor/acme", "src"] } }
+  mixed: { paths: { source: ["src/**", "vendor/**"], include: ["vendor/acme", "src/**"] } }
+  mixed_back: { paths: { source: ["vendor/**", "src/**"], include: ["src", "vendor/**"] } }
+  dot: { paths: { source: ["src/**", "vendor/**"], include: [".", "src", "vendor/**"] } }
+  dot_slash: { paths: { source: ["./src/**", "./vendor/**"], include: ["./src", "./vendor/acme/**"] } }
+  absolute: { paths: { source: ["%{app}/src/**", "%{app}/vendor/**"], include: ["%{app}/vendor/acme", "%{app}/src/**"] } }
+tree:
+  src/sensor/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 1
+    int sensor_read(void);
+    #endif
+  src/sensor/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(void) { return SENSOR_K; }
+    int sensor_read(void) { return sensor_k(); }
+  vendor/acme/sensor/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 2
+    int sensor_read(void);
+    #endif
+  vendor/acme/sensor/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(void) { return SENSOR_K; }
+    int sensor_read(void) { return sensor_k(); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(sensor, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { TEST_ASSERT_EQUAL(SENSOR_K, sensor_k());  }

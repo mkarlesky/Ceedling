@@ -1,0 +1,41 @@
+---
+note: As t_link_by_name, with the module named bare. Mirrored include and source trees. Its header leads to src/a/uart.c, and master also links src/b/uart.c, the first by name. Then with the option a reader would try
+project:
+  paths:
+    source:
+    - src/b/**
+    - src/a/**
+    include:
+    - inc/**
+orders:
+  bare:
+  - ''
+  option:
+  - TEST_SOURCE_FILE("src/b/uart.c")
+  option_short:
+  - TEST_SOURCE_FILE("b/uart.c")
+tree:
+  inc/a/uart.h: |
+    #ifndef UARTA_H
+    #define UARTA_H
+    int uart_a(void);
+    #endif
+  src/a/uart.c: |
+    int uart_b(void);
+    int uart_a(void) { return uart_b() + 1; }
+  inc/b/uart.h: |
+    #ifndef UARTB_H
+    #define UARTB_H
+    int uart_b(void);
+    #endif
+  src/b/uart.c: 'int uart_b(void) { return 1; }
+
+    '
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(uart)
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_a(void) { TEST_ASSERT_EQUAL(2, uart_a()); }

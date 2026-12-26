@@ -1,0 +1,27 @@
+note: "Two drivers/uart modules with different functions. The test covers src/drivers/uart. Master also links lib/drivers/uart.c, found by name, which the tested code calls"
+project: { paths: { source: ["lib/**", "src/**"], include: ["src/drivers", "src", "lib/api"] } }
+tree:
+  lib/api/hal.h: |
+    #ifndef HAL_H
+    #define HAL_H
+    int hal_uart_port(void);
+    #endif
+  lib/drivers/uart.c: |
+    #include "hal.h"
+    int hal_uart_port(void) { return 80; }
+  src/drivers/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    int uart_port(void);
+    #endif
+  src/drivers/uart.c: |
+    #include "uart.h"
+    #include "hal.h"
+    int uart_port(void) { return hal_uart_port() + 1; }
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, uart)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_port(void) { TEST_ASSERT_EQUAL(81, uart_port()); }

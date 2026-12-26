@@ -1,0 +1,28 @@
+note: "The implementation header's drop of a mocked module. a.h has no type of its own, and its prototype names lock's type"
+tree:
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    typedef enum { LOCK_OFF, LOCK_ON } lock_t;
+    int lock_take(lock_t l);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(lock_t l) { return l; }
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    #include "lock.h"
+    int a_run(lock_t l);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    int a_run(lock_t l) { return lock_take(l); }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(lock)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { lock_take_ExpectAndReturn(LOCK_ON, 7); TEST_ASSERT_EQUAL(7, a_run(LOCK_ON)); }

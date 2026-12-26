@@ -1,0 +1,46 @@
+note: "c_layers, test_pid.c alone"
+tree:
+  src/fix.h: |
+    #ifndef FIX_H
+    #define FIX_H
+    typedef int fix_t;
+    static inline fix_t fix_mul(fix_t a, fix_t b) { return a * b; }
+    #endif
+  src/pid.h: |
+    #ifndef PID_H
+    #define PID_H
+    #include "fix.h"
+    typedef struct { fix_t kp; } pid_cfg_t;
+    fix_t pid_run(pid_cfg_t *p, fix_t e);
+    #endif
+  src/pid.c: |
+    #include "pid.h"
+    fix_t pid_run(pid_cfg_t *p, fix_t e) { return fix_mul(p->kp, e); }
+  src/motor.h: |
+    #ifndef MOTOR_H
+    #define MOTOR_H
+    #include "pid.h"
+    typedef struct { pid_cfg_t pid; } motor_t;
+    fix_t motor_step(motor_t *m, fix_t e);
+    #endif
+  src/motor.c: |
+    #include "motor.h"
+    static fix_t motor_clip(fix_t v) { return v > 100 ? 100 : v; }
+    fix_t motor_step(motor_t *m, fix_t e) { return motor_clip(pid_run(&m->pid, e)); }
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    #include "motor.h"
+    fix_t app_tick(motor_t *m);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    fix_t app_tick(motor_t *m) { return motor_step(m, 2); }
+  test/test_pid.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include MOCK_PARTIAL_ALL_MODULE(fix)
+    #include TEST_PARTIAL_ALL_MODULE(pid)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { pid_cfg_t p = { 2 }; fix_mul_ExpectAndReturn(2, 3, 6); TEST_ASSERT_EQUAL(6, pid_run(&p, 3)); }

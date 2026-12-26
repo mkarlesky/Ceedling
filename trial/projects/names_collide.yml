@@ -1,0 +1,14 @@
+note: "Two modules whose names fold to one C name, in one test"
+tree:
+  "src/my-sensor.h": "#ifndef M1_H\n#define M1_H\ntypedef struct { int v; } m1_t;\nint m1_read(m1_t *m);\n#endif\n"
+  "src/my-sensor.c": "#include \"my-sensor.h\"\nint m1_read(m1_t *m) { return m->v; }\n"
+  "src/my_sensor.h": "#ifndef M2_H\n#define M2_H\ntypedef struct { int v; } m2_t;\nint m2_read(m2_t *m);\n#endif\n"
+  "src/my_sensor.c": "#include \"my_sensor.h\"\nint m2_read(m2_t *m) { return m->v; }\n"
+  test/test_m.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(my-sensor)
+    #include TEST_PARTIAL_PUBLIC_MODULE(my_sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_m(void) { m1_t a = { 6 }; m2_t b = { 7 }; TEST_ASSERT_EQUAL(13, m1_read(&a) + m2_read(&b)); }

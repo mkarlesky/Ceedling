@@ -1,0 +1,15 @@
+note: "Module name '2wire' under both directives. Its real header arrives first in one order"
+orders:
+  bare: ['#include TEST_PARTIAL_PUBLIC_MODULE(2wire)']
+  at: ['#include TEST_PARTIAL_PUBLIC_MODULE_AT(drv, 2wire)']
+  real_first: ['#include "2wire.h"', '#include TEST_PARTIAL_PUBLIC_MODULE(2wire)']
+tree:
+  "src/drv/2wire.h": "#ifndef M_H\n#define M_H\ntypedef struct { int v; } m_t;\nint m_read(m_t *m);\n#endif\n"
+  "src/drv/2wire.c": "#include \"2wire.h\"\nint m_read(m_t *m) { return m->v; }\n"
+  test/test_m.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_m(void) { m_t m = { 6 }; TEST_ASSERT_EQUAL(6, m_read(&m)); }

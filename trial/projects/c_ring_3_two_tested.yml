@@ -1,0 +1,51 @@
+note: "As c_ring_3, with x and y tested and z mocked"
+orders:
+  xyz: ['#include TEST_PARTIAL_MODULE(x)', '#include TEST_PARTIAL_MODULE(y)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)']
+  xzy: ['#include TEST_PARTIAL_MODULE(x)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include TEST_PARTIAL_MODULE(y)']
+  yxz: ['#include TEST_PARTIAL_MODULE(y)', '#include TEST_PARTIAL_MODULE(x)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)']
+  yzx: ['#include TEST_PARTIAL_MODULE(y)', '#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include TEST_PARTIAL_MODULE(x)']
+  zxy: ['#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include TEST_PARTIAL_MODULE(x)', '#include TEST_PARTIAL_MODULE(y)']
+  zyx: ['#include MOCK_PARTIAL_PUBLIC_MODULE(z)', '#include TEST_PARTIAL_MODULE(y)', '#include TEST_PARTIAL_MODULE(x)']
+tree:
+  src/x.h: |
+    #ifndef X_H
+    #define X_H
+    #include "y.h"
+    struct y_s;
+    typedef struct x_s { int v; struct y_s *next; } x_t;
+    int x_get(x_t *p);
+    #endif
+  src/x.c: |
+    #include "x.h"
+    int x_get(x_t *p) { return p->next ? y_get(p->next) : p->v; }
+  src/y.h: |
+    #ifndef Y_H
+    #define Y_H
+    #include "z.h"
+    struct z_s;
+    typedef struct y_s { int v; struct z_s *next; } y_t;
+    int y_get(y_t *p);
+    #endif
+  src/y.c: |
+    #include "y.h"
+    int y_get(y_t *p) { return p->next ? z_get(p->next) : p->v; }
+  src/z.h: |
+    #ifndef Z_H
+    #define Z_H
+    #include "x.h"
+    struct x_s;
+    typedef struct z_s { int v; struct x_s *next; } z_t;
+    int z_get(z_t *p);
+    #endif
+  src/z.c: |
+    #include "z.h"
+    int z_get(z_t *p) { return p->next ? x_get(p->next) : p->v; }
+  test/test_x.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(x, x_get, )
+    TEST_PARTIAL_CONFIG(y, y_get, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { z_t c = { 7, 0 }; y_t b = { 3, &c }; x_t a = { 1, &b }; z_get_ExpectAndReturn(&c, 9); TEST_ASSERT_EQUAL(9, x_get(&a)); }

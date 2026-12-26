@@ -1,0 +1,52 @@
+---
+note: The first build needs the second form. lock.h then stops using the type of log.h. The next build is one that passes on master. After it, `clean`, a build, `clobber`, and a build
+steps:
+- build: test:all
+- write:
+    src/lock.h: |
+      #ifndef LOCK_H
+      #define LOCK_H
+      struct log_s;
+      int lock_take(int op);
+      int lock_peek(struct log_s *l);
+      #endif
+    src/lock.c: |
+      #include "lock.h"
+      #include "log.h"
+      int lock_take(int op) { return op; }
+      int lock_peek(struct log_s *l) { return l->a; }
+  build: test:all
+- build: test:all
+- build: clean test:all
+- build: clobber test:all
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #define STATIC static
+    typedef int log_op_t;
+    struct log_s { int a; };
+    STATIC int log_count = 3;
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_level(void) { log_count++; return log_count; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(log_op_t op) { return op; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(lock)
+    #include TEST_PARTIAL_ALL_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { log_count = 7; TEST_ASSERT_EQUAL(8, log_level()); TEST_ASSERT_EQUAL(8, log_count); TEST_ASSERT_EQUAL(2, lock_take(2)); }

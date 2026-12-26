@@ -1,0 +1,35 @@
+---
+note: The same project as the second step of w_sticky_state, built clean
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #define STATIC static
+    typedef int log_op_t;
+    struct log_s { int a; };
+    STATIC int log_count = 3;
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_level(void) { log_count++; return log_count; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    struct log_s;
+    int lock_take(int op);
+    int lock_peek(struct log_s *l);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(int op) { return op; }
+    int lock_peek(struct log_s *l) { return l->a; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(lock)
+    #include TEST_PARTIAL_ALL_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { log_count = 7; TEST_ASSERT_EQUAL(8, log_level()); TEST_ASSERT_EQUAL(8, log_count); TEST_ASSERT_EQUAL(2, lock_take(2)); }

@@ -1,0 +1,47 @@
+---
+note: The test uses a type one line above the Partial that supplies it. The next build moves the line down, as master's error asks. The third is a no-op
+steps:
+- build: test:all
+- write:
+    test/test_log.c: |
+      #include "unity.h"
+      #include "ceedling.h"
+      #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+      #include TEST_PARTIAL_PUBLIC_MODULE(log)
+      static int probe(void) { struct log_s l = { 1 }; return l.level; }
+      void setUp(void) {}
+      void tearDown(void) {}
+      void test_bump(void) { (void)probe(); log_bump(); TEST_ASSERT_EQUAL(4, log_count); }
+  build: test:all
+- build: test:all
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #define STATIC static
+    struct log_s { int level; };
+    STATIC int log_count = 3;
+    int log_bump(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_bump(void) { return ++log_count; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    struct log_s;
+    int lock_take(struct log_s *log);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(struct log_s *log) { return log->level + 1; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+    static int probe(void) { struct log_s l = { 1 }; return l.level; }
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_bump(void) { (void)probe(); log_bump(); TEST_ASSERT_EQUAL(4, log_count); }

@@ -1,0 +1,14 @@
+note: Builds on master. The project lies in proj/app, and its sources lie beside it, in ../lib
+app: proj/app
+project: { paths: { include: ['../lib/**'], source: ['../lib/**'] } }
+steps: [ { build: 'test:all' }, { touch: '../lib/drv/sensor.h', build: 'test:all' } ]
+tree:
+  ../lib/drv/sensor.h: "#ifndef SENSOR_H\n#define SENSOR_H\ntypedef struct { int v; } sensor_t;\nint sensor_read(sensor_t *s);\n#endif\n"
+  ../lib/drv/sensor.c: "#include \"sensor.h\"\nint sensor_read(sensor_t *s) { return s->v; }\n"
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE_AT(drv, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_read(void) { sensor_t s = { 6 }; TEST_ASSERT_EQUAL(6, sensor_read(&s)); }

@@ -1,0 +1,11 @@
+note: "Message B2 for a mocked module. The text names TEST_PARTIAL_MODULE_AT"
+tree:
+  src/a.c: |
+    int a(void) { return 0; }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include MOCK_PARTIAL_PUBLIC_MODULE_AT(drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { }

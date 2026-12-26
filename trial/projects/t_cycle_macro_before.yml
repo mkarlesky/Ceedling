@@ -1,0 +1,45 @@
+note: "a.h defines A_SIZE and then includes b.h, which sizes an array by it and includes a.h. Both are mocked, and a third module is tested"
+orders:
+  a_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(a)', '#include MOCK_PARTIAL_PUBLIC_MODULE(b)']
+  b_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(b)', '#include MOCK_PARTIAL_PUBLIC_MODULE(a)']
+project: { cmock: { plugins: [":ignore"] } }
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    #define A_SIZE 4
+    #include "b.h"
+    int a_go(void);
+    #endif
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    #include "a.h"
+    typedef struct { int v[A_SIZE]; } b_t;
+    int b_go(b_t *b);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    int a_go(void) { return 1; }
+  src/b.c: |
+    #include "a.h"
+    #include "b.h"
+    int b_go(b_t *b) { return b->v[0]; }
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    int app_run(void);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    #include "a.h"
+    #include "b.h"
+    int app_run(void) { b_t b = { { 2 } }; return a_go() + b_go(&b); }
+  test/test_app.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(app)
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { a_go_ExpectAndReturn(1); b_go_IgnoreAndReturn(2); TEST_ASSERT_EQUAL(3, app_run()); }

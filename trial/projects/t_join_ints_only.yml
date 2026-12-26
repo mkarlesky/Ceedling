@@ -1,0 +1,25 @@
+note: "Header found only through -I . , never included by the test, which needs no type of it. The header holds what a Partial may misread"
+project: { paths: { include: ["."] } }
+orders:
+  inline_called: ['static inline int sensor_mul(int v) { return v * 2; }']
+  variable: ['extern struct { int n; } sensor_state;']
+  needs_setting: ['#ifndef SENSOR_CH', '#define SENSOR_CH 2', '#endif', 'typedef struct { int ch[SENSOR_CH]; } sensor_t;']
+  c11: ['_Static_assert(sizeof(int) == 4, "int");', 'typedef struct { union { int a; struct { unsigned lo : 4, hi : 4; }; }; } __attribute__((packed)) sensor_t;']
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    @ORDER@
+    int sensor_read(int raw);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_scale(int raw) { return raw * 2; }
+    int sensor_read(int raw) { return sensor_scale(raw); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { TEST_ASSERT_EQUAL(6, sensor_scale(3)); }

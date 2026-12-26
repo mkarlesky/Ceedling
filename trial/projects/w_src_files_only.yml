@@ -1,0 +1,33 @@
+---
+note: The source is listed by :files alone, in a directory no :paths entry names. Bare and by directory
+project:
+  paths:
+    source: []
+    include:
+    - inc/**
+  files:
+    source:
+    - "+:odd/drivers/uart.c"
+orders:
+  bare:
+  - "#include TEST_PARTIAL_ALL_MODULE(uart)"
+  named:
+  - "#include TEST_PARTIAL_ALL_MODULE_AT(drivers, uart)"
+tree:
+  inc/drivers/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    typedef struct { int n; } uart_t;
+    int uart_get(uart_t *u);
+    #endif
+  odd/drivers/uart.c: |
+    #include "uart.h"
+    static int uart_twice(int n) { return n * 2; }
+    int uart_get(uart_t *u) { return uart_twice(u->n); }
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { uart_t u = { 2 }; TEST_ASSERT_EQUAL(4, uart_get(&u)); }

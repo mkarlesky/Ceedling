@@ -1,0 +1,83 @@
+---
+note: Four modules in a ring, each header with a struct and a prototype that names the next one's. Tested and mocked ones mixed, in several orders
+orders:
+  tttt:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(a)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(b)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(c)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(d)"
+  tmtm:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(a)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(b)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(c)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(d)"
+  mmmt:
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(d)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(c)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(b)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(a)"
+  mttm:
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(c)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(b)"
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(a)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE(d)"
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    typedef struct a_s { int n; } a_t;
+    #include "b.h"
+    struct b_s;
+    int a_go(a_t *self, struct b_s *next);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    #include "c.h"
+    int a_go(a_t *self, struct b_s *next) { c_t v = { 2 }; return self->n + next->n + v.n; }
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef struct b_s { int n; } b_t;
+    #include "c.h"
+    struct c_s;
+    int b_go(b_t *self, struct c_s *next);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    #include "c.h"
+    #include "d.h"
+    int b_go(b_t *self, struct c_s *next) { d_t v = { 2 }; return self->n + next->n + v.n; }
+  src/c.h: |
+    #ifndef C_H
+    #define C_H
+    typedef struct c_s { int n; } c_t;
+    #include "d.h"
+    struct d_s;
+    int c_go(c_t *self, struct d_s *next);
+    #endif
+  src/c.c: |
+    #include "c.h"
+    #include "d.h"
+    #include "a.h"
+    int c_go(c_t *self, struct d_s *next) { a_t v = { 2 }; return self->n + next->n + v.n; }
+  src/d.h: |
+    #ifndef D_H
+    #define D_H
+    typedef struct d_s { int n; } d_t;
+    #include "a.h"
+    struct a_s;
+    int d_go(d_t *self, struct a_s *next);
+    #endif
+  src/d.c: |
+    #include "d.h"
+    #include "a.h"
+    #include "b.h"
+    int d_go(d_t *self, struct a_s *next) { b_t v = { 2 }; return self->n + next->n + v.n; }
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_a(void) { a_t a = { 1 }; b_t b = { 3 }; TEST_ASSERT_EQUAL(6, a_go(&a, &b)); }

@@ -1,0 +1,47 @@
+note: "#1463, where helper.h reaches the real b.h by routes a text search may miss"
+project: { paths: { source: ["src/**"], include: ["src/app", "src/b", "test/support"], support: ["test/support"], test: ["test/**", "-:test/support"] } }
+orders:
+  plain: ['#include "b.h"']
+  climbs_from_search: ['#include "../b/b.h"']
+  macro: ['#define B_HEADER "b.h"', '#include B_HEADER']
+  other_extension: ['#include "b_all.inc"']
+  include_next: ['#include "wrap.h"']
+  comment_before: ['#include /* the b module */ "b.h"']
+  spliced: ['#include \', '  "b.h"']
+tree:
+  src/b/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef enum { B_OK, B_FAIL } b_status_E;
+    b_status_E b_status(void);
+    #endif
+  src/b/b_all.inc: |
+    #include "b.h"
+  src/b/wrap.h: |
+    #ifndef WRAP_H
+    #define WRAP_H
+    #include_next <b.h>
+    #endif
+  src/app/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/app/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { return b_status() + 4; }
+  test/support/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    @ORDER@
+    #endif
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "helper.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_status_ExpectAndReturn(B_FAIL); TEST_ASSERT_EQUAL(5, a_run()); }

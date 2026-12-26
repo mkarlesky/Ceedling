@@ -1,0 +1,27 @@
+note: "A prototype takes a pointer to a struct whose tag has 26 letters. Each further letter doubles the time"
+project: { cmock: { when_ptr: ":compare_ptr" } }
+tree:
+  src/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    struct spi_transfer_configuration;
+    int uart_open(const struct spi_transfer_configuration *cfg);
+    int uart_baud(void);
+    #endif
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    int app_run(void);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    #include "uart.h"
+    int app_run(void) { return uart_baud() * 2; }
+  test/test_app.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(app)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(uart)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { uart_baud_ExpectAndReturn(3); TEST_ASSERT_EQUAL(6, app_run()); }

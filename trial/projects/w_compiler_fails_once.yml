@@ -1,0 +1,45 @@
+---
+note: The compiler fails once on the test file, as when a license server is away or memory runs out. The next builds run it as always
+project:
+  tools:
+    test_compiler:
+      executable: "./cc.sh"
+steps:
+- build: test:all
+- build: test:all
+- build: clean test:all
+- build: clobber test:all
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #define STATIC static
+    struct log_s { int level; };
+    STATIC int log_count = 3;
+    int log_bump(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_bump(void) { return ++log_count; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    struct log_s;
+    int lock_take(struct log_s *log);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(struct log_s *log) { return log->level + 1; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(lock)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_bump(void) { log_bump(); TEST_ASSERT_EQUAL(4, log_count); }
+  cc.sh: |
+    #!/bin/sh
+    case "$*" in *" -c "*test/test_log.c*) [ -e tripped ] || { touch tripped; echo 'cc: no license' >&2; exit 1; } ;; esac
+    exec gcc "$@"

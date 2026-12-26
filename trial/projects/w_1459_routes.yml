@@ -1,0 +1,44 @@
+---
+note: "#1459 as reported, and with the module mocked, by its public functions and by all of them"
+project:
+  paths:
+    include:
+    - "."
+orders:
+  plain:
+  - "#include TEST_PARTIAL_ALL_MODULE_AT(src/drivers, sensor)"
+  - void test_s(void) { TEST_ASSERT_EQUAL(2, sensor_scale(S_HIGH)); }
+  mocked:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE_AT(src, app)"
+  - "#include MOCK_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor)"
+  - void test_s(void) { sensor_read_ExpectAndReturn(S_HIGH, 7); TEST_ASSERT_EQUAL(7, app_run()); }
+  mocked_all:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE_AT(src, app)"
+  - "#include MOCK_PARTIAL_ALL_MODULE_AT(src/drivers, sensor)"
+  - void test_s(void) { sensor_read_ExpectAndReturn(S_HIGH, 7); TEST_ASSERT_EQUAL(7, app_run()); }
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef enum { S_LOW, S_HIGH } sensor_e;
+    int sensor_read(sensor_e s);
+    #endif
+  src/drivers/sensor.c: |
+    #include "src/drivers/sensor.h"
+    static int sensor_scale(sensor_e s) { return s * 2; }
+    int sensor_read(sensor_e s) { return sensor_scale(s); }
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    int app_run(void);
+    #endif
+  src/app.c: |
+    #include "src/app.h"
+    #include "src/drivers/sensor.h"
+    int app_run(void) { return sensor_read(S_HIGH); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}

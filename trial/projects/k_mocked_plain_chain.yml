@@ -1,0 +1,46 @@
+note: "As k_mocked_inline_chain, with no inline function in timer.h and no :treat_inlines"
+orders:
+  lock_timer_log: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include "mock_timer.h"', '#include TEST_PARTIAL_MODULE(log)']
+  log_lock_timer: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include "mock_timer.h"']
+  timer_lock_log: ['#include "mock_timer.h"', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "clock.h"
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(timer_twice()); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(int op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(int op) { return op; }
+  src/timer.h: |
+    #ifndef TIMER_H
+    #define TIMER_H
+    int timer_twice(void);
+    #endif
+  src/timer.c: |
+    #include "timer.h"
+    int timer_twice(void) { return 1; }
+  src/clock.h: |
+    #ifndef CLOCK_H
+    #define CLOCK_H
+    #include "timer.h"
+    #endif
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { timer_twice_ExpectAndReturn(4); lock_take_ExpectAndReturn(4, 2); TEST_ASSERT_EQUAL(2, log_level()); }

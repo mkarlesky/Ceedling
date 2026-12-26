@@ -1,0 +1,14 @@
+note: "One module named two ways, tested as sensor and mocked as drv/sensor"
+tree:
+  src/drv/sensor.h: "#ifndef SENSOR_H\n#define SENSOR_H\ntypedef struct { int v; } sensor_t;\nint sensor_read(sensor_t *s);\nint sensor_two(sensor_t *s);\n#endif\n"
+  src/drv/sensor.c: "#include \"sensor.h\"\nint sensor_read(sensor_t *s) { return s->v; }\nint sensor_two(sensor_t *s) { return 2 * sensor_read(s); }\n"
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_MODULE(sensor)
+    TEST_PARTIAL_CONFIG(sensor, sensor_two, )
+    #include MOCK_PARTIAL_MODULE_AT(drv, sensor)
+    MOCK_PARTIAL_CONFIG_AT(drv, sensor, sensor_read, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_two(void) { sensor_t s = { 1 }; sensor_read_ExpectAndReturn(&s, 4); TEST_ASSERT_EQUAL(8, sensor_two(&s)); }

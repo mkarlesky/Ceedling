@@ -1,0 +1,32 @@
+note: "lock.h forward-declares log.h's struct, and lock.c includes log.h. Redundant declarations are errors"
+project: { flags: { test: { compile: ["-Wredundant-decls", "-Werror=redundant-decls"] } } }
+orders:
+  lock_first: ['#include TEST_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_PUBLIC_MODULE(log)']
+  log_first: ['#include TEST_PARTIAL_PUBLIC_MODULE(log)', '#include TEST_PARTIAL_PUBLIC_MODULE(lock)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    struct log_s { int level; };
+    int log_level(void);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_level(void) { return 4; }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    struct log_s;
+    int lock_take(struct log_s *log);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    #include "log.h"
+    int lock_take(struct log_s *log) { return log->level + 1; }
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { TEST_ASSERT_EQUAL(4, log_level()); }

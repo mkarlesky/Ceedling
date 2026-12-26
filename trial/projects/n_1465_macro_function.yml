@@ -1,0 +1,39 @@
+note: "#1465 where log.h also makes a function through another header's macro"
+orders:
+  test_first: ['#include TEST_PARTIAL_MODULE(log)', '#include MOCK_PARTIAL_PUBLIC_MODULE(lock)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(lock)', '#include TEST_PARTIAL_MODULE(log)']
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "getter.h"
+    typedef int log_op_t;
+    int log_level(void);
+    DEFINE_GETTER(log, 7)
+    #endif
+  src/log.c: |
+    #include "log.h"
+    #include "lock.h"
+    int log_level(void) { return lock_take(log_get()); }
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(log_op_t op);
+    #endif
+  src/lock.c: |
+    #include "lock.h"
+    int lock_take(log_op_t op) { return op; }
+  src/getter.h: |
+    #ifndef GETTER_H
+    #define GETTER_H
+    #define DEFINE_GETTER(m, v) static inline int m##_get(void) { return v; }
+    #endif
+  test/test_log.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    TEST_PARTIAL_CONFIG(log, log_level, )
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_level(void) { lock_take_ExpectAndReturn(7, 2); TEST_ASSERT_EQUAL(2, log_level()); }

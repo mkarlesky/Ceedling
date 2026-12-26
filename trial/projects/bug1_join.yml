@@ -1,0 +1,25 @@
+note: "#1459. The header is reached only by joining -I . with src/drivers/sensor.h"
+project: { paths: { include: ['.'] } }
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_SCALE 21
+    typedef int sensor_val_t;
+    sensor_val_t sensor_read(void);
+    sensor_val_t sensor_twice(void);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    sensor_val_t sensor_read(void) { return 1; }
+    sensor_val_t sensor_twice(void) { return 2 * sensor_read(); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_MODULE_AT(src/drivers, sensor)
+    TEST_PARTIAL_CONFIG_AT(src/drivers, sensor, sensor_twice, )
+    #include MOCK_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor)
+    MOCK_PARTIAL_CONFIG_AT(src/drivers, sensor, -sensor_twice)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_twice(void) { sensor_val_t v = SENSOR_SCALE; sensor_read_ExpectAndReturn(v); TEST_ASSERT_EQUAL(42, sensor_twice()); }

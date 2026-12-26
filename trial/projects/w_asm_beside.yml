@@ -1,0 +1,47 @@
+---
+note: copy.c holds the C functions of a module and copy.s its assembly ones, side by side, with assembly on. The test needs only copy.c
+project:
+  test_build:
+    use_assembly: true
+  extension:
+    assembly: ".s"
+orders:
+  partial:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(copy)"
+  header_too:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(copy)"
+  - '#include "copy.h"'
+  header_first:
+  - '#include "copy.h"'
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(copy)"
+  directive:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(copy)"
+  - TEST_SOURCE_FILE("copy.s")
+  directive_used:
+  - "#include TEST_PARTIAL_PUBLIC_MODULE(copy)"
+  - TEST_SOURCE_FILE("copy.s")
+  - void copy_fast(void);
+  - void test_fast(void) { copy_fast(); }
+  no_partial:
+  - '#include "copy.h"'
+tree:
+  src/copy.h: |
+    #ifndef COPY_H
+    #define COPY_H
+    int copy_words(int *to, const int *from, int n);
+    void copy_fast(void);
+    #endif
+  src/copy.c: |
+    #include "copy.h"
+    int copy_words(int *to, const int *from, int n) { for (int i = 0; i < n; i++) { to[i] = from[i]; } return n; }
+  src/copy.s: |
+    .globl copy_fast
+    copy_fast:
+      ret
+  test/test_copy.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_words(void) { int a[2] = { 1, 2 }, b[2] = { 0, 0 }; TEST_ASSERT_EQUAL(2, copy_words(b, a, 2)); TEST_ASSERT_EQUAL(2, b[1]); }

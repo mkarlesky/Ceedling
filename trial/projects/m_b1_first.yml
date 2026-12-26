@@ -1,0 +1,32 @@
+note: "The project the message B1 describes. lib/drivers is a search path, and src reaches src/drivers/sensor.h by a join"
+project: { paths: { source: ["lib/**", "src/**"], include: ["lib/drivers", "src"] } }
+tree:
+  lib/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 1
+    typedef struct { int v; } sensor_t;
+    int sensor_read(void);
+    #endif
+  lib/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(sensor_t *s) { return s->v + SENSOR_K; }
+    int sensor_read(void) { sensor_t s = { 0 }; return sensor_k(&s); }
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #define SENSOR_K 2
+    typedef struct { int v; } sensor_t;
+    int sensor_read(void);
+    #endif
+  src/drivers/sensor.c: |
+    #include "sensor.h"
+    static int sensor_k(sensor_t *s) { return s->v + SENSOR_K; }
+    int sensor_read(void) { sensor_t s = { 0 }; return sensor_k(&s); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_k(void) { sensor_t s = { 0 }; TEST_ASSERT_EQUAL(1, sensor_k(&s)); }

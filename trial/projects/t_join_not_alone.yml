@@ -1,0 +1,26 @@
+note: "The header is found only through -I . , so master builds from sensor.c alone. sensor.h needs types.h first. The test never includes sensor.h"
+project: { paths: { include: ["."] } }
+tree:
+  src/drivers/types.h: |
+    #ifndef TYPES_H
+    #define TYPES_H
+    typedef unsigned char u8;
+    #endif
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { u8 raw; } sensor_t;
+    int sensor_read(int raw);
+    #endif
+  src/drivers/sensor.c: |
+    #include "types.h"
+    #include "sensor.h"
+    static int sensor_scale(int raw) { sensor_t s = { (u8)raw }; return s.raw * 2; }
+    int sensor_read(int raw) { return sensor_scale(raw); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PRIVATE_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { TEST_ASSERT_EQUAL(6, sensor_scale(3)); }

@@ -1,0 +1,26 @@
+---
+note: hal.h is taken away by :files, and nothing else of the module is left. The test names it and uses only its own code
+project:
+  files:
+    include:
+    - "-:src/hal.h"
+tree:
+  src/hal.h: '#error "target only"
+
+    '
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    int app_run(void);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    int app_run(void) { return 4; }
+  test/test_app.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(app)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(hal)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { TEST_ASSERT_EQUAL(4, app_run()); }

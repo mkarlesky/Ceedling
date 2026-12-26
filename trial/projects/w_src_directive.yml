@@ -1,0 +1,43 @@
+---
+note: 'TEST_SOURCE_FILE() beside a Partial of the same filename: a helper of the same name, the Partial''s own source, and the source taken away'
+project:
+  paths:
+    source:
+    - src/**
+    - sim
+orders:
+  helper:
+  - TEST_SOURCE_FILE("sim/uart.c")
+  - "#define READY sim_ready()"
+  own:
+  - TEST_SOURCE_FILE("src/drivers/uart.c")
+  - "#define READY 1"
+  own_bare:
+  - TEST_SOURCE_FILE("uart.c")
+  - "#define READY 1"
+  minus:
+  - TEST_SOURCE_FILE("-:src/drivers/uart.c")
+  - "#define READY 1"
+tree:
+  src/drivers/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    typedef struct { int n; } uart_t;
+    int uart_get(uart_t *u);
+    #endif
+  src/drivers/uart.c: |
+    #include "uart.h"
+    static int uart_twice(int n) { return n * 2; }
+    int uart_get(uart_t *u) { return uart_twice(u->n); }
+  sim/uart.c: 'int sim_ready(void) { return 1; }
+
+    '
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(uart)
+    int sim_ready(void);
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { uart_t u = { 2 }; TEST_ASSERT_EQUAL(4, uart_get(&u)); TEST_ASSERT_EQUAL(1, READY); }

@@ -1,0 +1,33 @@
+---
+note: Two modules named uart with mirrored include and source trees. The test names it bare. Its header is found in inc/b, and master links src/a/uart.c by name, which the test needs
+project:
+  paths:
+    include:
+    - inc/b
+    - inc
+    - inc/a
+tree:
+  inc/b/uart.h: |
+    #ifndef UARTB_H
+    #define UARTB_H
+    int uart_b(void);
+    #endif
+  src/b/uart.c: |
+    #include "b/uart.h"
+    int uart_a(void);
+    int uart_b(void) { return uart_a() + 1; }
+  inc/a/uart.h: |
+    #ifndef UARTA_H
+    #define UARTA_H
+    int uart_a(void);
+    #endif
+  src/a/uart.c: |
+    #include "a/uart.h"
+    int uart_a(void) { return 1; }
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(uart)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_b(void) { TEST_ASSERT_EQUAL(2, uart_b()); }

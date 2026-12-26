@@ -1,0 +1,38 @@
+---
+note: "#1459 in fallback preprocessing, and in each mode"
+project:
+  paths:
+    include:
+    - "."
+variants:
+  all: {}
+  none:
+    project:
+      use_test_preprocessor: ":none"
+  tests:
+    project:
+      use_test_preprocessor: ":tests"
+  mocks:
+    project:
+      use_test_preprocessor: ":mocks"
+  fallback:
+    test_build:
+      preprocess_force_fallback: true
+tree:
+  src/drivers/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef enum { S_LOW, S_HIGH } sensor_e;
+    int sensor_read(sensor_e s);
+    #endif
+  src/drivers/sensor.c: |
+    #include "src/drivers/sensor.h"
+    static int sensor_scale(sensor_e s) { return s * 2; }
+    int sensor_read(sensor_e s) { return sensor_scale(s); }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(src/drivers, sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_s(void) { TEST_ASSERT_EQUAL(2, sensor_scale(S_HIGH)); }

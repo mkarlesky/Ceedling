@@ -1,0 +1,34 @@
+note: "The runner includes common.h ahead of the mock, by :test_runner. It shares the include guard TYPES_H with b.h"
+project: { paths: { include: ["src/**", "inc"] }, test_runner: { includes: ["common.h"] } }
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { b_t b = b_status(); return b; }
+  src/b.h: |
+    #ifndef TYPES_H
+    #define TYPES_H
+    typedef int b_t;
+    b_t b_status(void);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    b_t b_status(void) { return 1; }
+  inc/common.h: |
+    #ifndef TYPES_H
+    #define TYPES_H
+    typedef unsigned char u8;
+    #endif
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_status_ExpectAndReturn(5); TEST_ASSERT_EQUAL(5, a_run()); }

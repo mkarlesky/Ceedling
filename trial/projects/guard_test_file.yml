@@ -1,0 +1,20 @@
+note: "The test file sets the header's own guard, a trick that keeps the real header out"
+tree:
+  src/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    typedef struct { int v; } sensor_val_t;
+    #define SENSOR_WHO 1
+    int sensor_read(void);
+    #endif
+  src/sensor.c: |
+    #include "sensor.h"
+    int sensor_read(void) { sensor_val_t v = { SENSOR_WHO }; return v.v; }
+  test/test_sensor.c: |
+    #define SENSOR_H
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_read(void) { sensor_val_t v = { 1 }; TEST_ASSERT_EQUAL(1, v.v); }

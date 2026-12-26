@@ -1,0 +1,44 @@
+---
+note: net.h asks b.h for its short struct. The test reads net.h first, so its object takes the second form and the short struct. The object of b compiles in the first form, with the long one
+tree:
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef struct {
+      int id;
+    #ifndef B_SMALL
+      int pad[8];
+    #endif
+      int value;
+    } b_t;
+    int b_get(b_t *b);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    int b_get(b_t *b) { return b->value; }
+  src/net.h: |
+    #ifndef NET_H
+    #define NET_H
+    #define B_SMALL
+    #include "b.h"
+    #endif
+  src/app.h: |
+    #ifndef APP_H
+    #define APP_H
+    #include "b.h"
+    int app_sum(b_t *b);
+    #endif
+  src/app.c: |
+    #include "app.h"
+    #include "b.h"
+    int app_sum(b_t *b) { return b->id + (int)sizeof(b_t) * 0 + b->value; }
+  test/test_b.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "net.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(b)
+    #include TEST_PARTIAL_PUBLIC_MODULE(app)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { struct { b_t b; int after[16]; } s = { { 1, 9 }, { 0 } }; TEST_ASSERT_EQUAL(9, b_get(&s.b)); }
+    void test_zero(void) { struct { b_t b; int after[16]; } s = { { 0, 0 }, { 0 } }; TEST_ASSERT_EQUAL(0, app_sum(&s.b)); }

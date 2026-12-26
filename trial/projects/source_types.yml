@@ -1,0 +1,23 @@
+note: "b is tested, and its own source defines a type and a macro. The test file includes the real b.h first"
+tree:
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef struct { int n; } b_t;
+    int b_run(b_t *b);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    #define B_SRC 2
+    typedef struct { int m[B_SRC]; } b_src_t;
+    static struct { int hits; } s_ctx;
+    static b_src_t s_last;
+    int b_run(b_t *b) { s_ctx.hits++; s_last.m[0] = b->n; return s_last.m[0]; }
+  test/test_b.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "b.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_t b = { 6 }; b_src_t s; (void)s; TEST_ASSERT_EQUAL(6, b_run(&b)); TEST_ASSERT_EQUAL(1, s_ctx.hits); TEST_ASSERT_EQUAL(6, s_last.m[0]); }

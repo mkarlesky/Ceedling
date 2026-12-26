@@ -1,0 +1,40 @@
+---
+note: uart.h has a type, then a macro after its last type. uart.c includes log.h last. Both modules are tested, and nothing else follows. (undef_redefine)
+variants:
+  plain: {}
+  werror:
+    flags:
+      test:
+        compile:
+        - "-Wall"
+        - "-Werror"
+tree:
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    int log_put(int c);
+    #endif
+  src/log.c: |
+    #include "log.h"
+    int log_put(int c) { return c + 1; }
+  src/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    typedef struct { int level; } uart_t;
+    #define UART_MAX 4
+    int uart_run(uart_t *u);
+    #undef UART_MAX
+    #define UART_MAX 8
+    #endif
+  src/uart.c: |
+    #include "uart.h"
+    #include "log.h"
+    int uart_run(uart_t *u) { return log_put(u->level) + UART_MAX; }
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(uart)
+    #include TEST_PARTIAL_PUBLIC_MODULE(log)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { uart_t u = { 1 }; TEST_ASSERT_EQUAL(10, uart_run(&u)); }

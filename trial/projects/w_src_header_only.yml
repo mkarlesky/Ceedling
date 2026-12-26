@@ -1,0 +1,28 @@
+---
+note: The tested module is a header alone, with an inline function. Another directory has a uart.c of its own, with a function of the same name
+project:
+  paths:
+    source:
+    - lib/**
+    - src/**
+orders:
+  bare:
+  - "#include TEST_PARTIAL_PRIVATE_MODULE(uart)"
+  named:
+  - "#include TEST_PARTIAL_PRIVATE_MODULE_AT(drivers, uart)"
+tree:
+  src/drivers/uart.h: |
+    #ifndef UART_H
+    #define UART_H
+    static inline int uart_div(int n) { return n / 2; }
+    #endif
+  lib/other/uart.c: 'int uart_div(int n) { return n / 4; }
+
+    '
+  test/test_uart.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_div(void) { TEST_ASSERT_EQUAL(4, uart_div(8)); }

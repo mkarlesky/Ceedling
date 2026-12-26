@@ -1,0 +1,33 @@
+note: "log.h needs types.h first, which CMock's :includes_h_pre_orig_header gives its mock. lock.h includes log.h and uses nothing of it"
+project: { cmock: { includes_h_pre_orig_header: [types.h] } }
+orders:
+  test_first: ['#include TEST_PARTIAL_PUBLIC_MODULE(lock)', '#include MOCK_PARTIAL_PUBLIC_MODULE(log)']
+  mock_first: ['#include MOCK_PARTIAL_PUBLIC_MODULE(log)', '#include TEST_PARTIAL_PUBLIC_MODULE(lock)']
+tree:
+  src/types.h: |
+    #ifndef TYPES_H
+    #define TYPES_H
+    typedef unsigned char u8;
+    #endif
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    u8 log_mask(void);
+    #endif
+  src/lock.h: |
+    #ifndef LOCK_H
+    #define LOCK_H
+    #include "log.h"
+    int lock_take(void);
+    #endif
+  src/lock.c: |
+    #include "types.h"
+    #include "lock.h"
+    int lock_take(void) { return log_mask() + 1; }
+  test/test_lock.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_take(void) { log_mask_ExpectAndReturn(4); TEST_ASSERT_EQUAL(5, lock_take()); }

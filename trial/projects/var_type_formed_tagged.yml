@@ -1,0 +1,28 @@
+note: "b.h defines a tagged type and a variable at once, and a test reaches b's own variable through the Partial. The typedef Ceedling forms for the type is in no real header"
+project: { flags: { test: { compile: ['-fcommon'] } } }
+orders:
+  mock_after_real: ['#include "helper.h"', '#include TEST_PARTIAL_ALL_MODULE(b)']
+  partial_first: ['#include TEST_PARTIAL_ALL_MODULE(b)', '#include "helper.h"']
+tree:
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    #endif
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef int b_num_t;
+    int b_status(b_num_t n);
+    struct b_ctx { int n; } b_ctx;
+    #endif
+  src/b.c: |
+    #include "b.h"
+    int b_status(b_num_t n) { b_ctx.n += n; return b_ctx.n; }
+  test/test_b.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    @ORDER@
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_ctx.n = 4; TEST_ASSERT_EQUAL(5, b_status(1)); }

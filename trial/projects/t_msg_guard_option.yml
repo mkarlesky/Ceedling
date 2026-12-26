@@ -1,0 +1,87 @@
+---
+note: "#1463, with b.h as it stands before and after the fourth option of the header
+  collision message"
+orders:
+  pragma:
+  - "#pragma once"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  option:
+  - "#ifndef B_H"
+  - "#define B_H"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif"
+  option_and_pragma:
+  - "#pragma once"
+  - "#ifndef B_H"
+  - "#define B_H"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif // B_H"
+  option_license:
+  - "/* (c) */"
+  - ''
+  - "#ifndef B_H // guard"
+  - "#define B_H 1"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif"
+  option_shared_name:
+  - "#ifndef HELPER_H"
+  - "#define HELPER_H"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif"
+  option_setting:
+  - "#ifndef B_H"
+  - "#define B_H"
+  - "#ifndef B_MAX"
+  - "#define B_MAX 4"
+  - "#endif"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif"
+  conditional_type:
+  - "#ifndef B_H"
+  - "#define B_H"
+  - "#ifdef B_WIDE"
+  - typedef long b_raw;
+  - "#else"
+  - typedef int b_raw;
+  - "#endif"
+  - |
+    typedef enum { B_OK, B_FAIL } b_t;
+    b_t b_status(void);
+  - "#endif"
+tree:
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    #endif
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { return b_status() + 4; }
+  src/b.h: "@ORDER@\n"
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "helper.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_status_ExpectAndReturn(B_FAIL); TEST_ASSERT_EQUAL(5, a_run()); }

@@ -1,0 +1,40 @@
+note: "#1463 built by master, then by the prototype over the same build directory"
+steps:
+  - { build: "test:all", with: master }
+  - { build: "test:all" }
+  - { build: "test:all" }
+tree:
+  src/a.h: |
+    #ifndef A_H
+    #define A_H
+    int a_run(void);
+    #endif
+  src/a.c: |
+    #include "a.h"
+    #include "b.h"
+    int a_run(void) { b_t b = b_status(); return b == B_FAIL ? 5 : 0; }
+  src/b.h: |
+    #ifndef B_H
+    #define B_H
+    typedef enum { B_OK, B_FAIL } b_t;
+    typedef struct { b_t s; } b_ctx_t;
+    b_t b_status(void);
+    #endif
+  src/b.c: |
+    #include "b.h"
+    b_t b_status(void) { return B_OK; }
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "b.h"
+    static inline int helper_ok(b_t s) { return s == B_OK; }
+    #endif
+  test/test_a.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "helper.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(a)
+    #include MOCK_PARTIAL_PUBLIC_MODULE(b)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_run(void) { b_status_ExpectAndReturn(B_FAIL); TEST_ASSERT_EQUAL(5, a_run()); TEST_ASSERT_TRUE(helper_ok(B_OK)); }
