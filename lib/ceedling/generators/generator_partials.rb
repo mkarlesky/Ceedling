@@ -204,9 +204,7 @@ class GeneratorPartials
     return FileWrapper.generate_partial_macro( 'WANTED', @file_path_utils.form_partial_types_header_filename( name ) )
   end
 
-  # What the module's real header gives storage. Each file reading that header has its own, so a
-  # test that read it would check a different object from the one the Partial changes. A macro
-  # invocation may define anything, so it counts.
+  # What the module's real header gives storage (see Partials.storage?)
   def _header_objects(c_module)
     return c_module.element_sequence.select { |item| _header_object?( item ) }.map { |item| _title( item ) }.uniq
   end
@@ -218,18 +216,8 @@ class GeneratorPartials
     return functions.map( &:name ) & bodies
   end
 
-  # A function-scope static that promotion moved out of its function is a variable here. One it
-  # had to leave is still in the function's body.
   def _header_object?(item)
-    return false unless item.origin == :header
-
-    case item
-    when CExtractorTypes::CVariableDeclaration then return !item.extern?
-    when CExtractorTypes::CFunctionDefinition  then return item.body.to_s.match?( /\bstatic\b/ )
-    when CExtractorTypes::CStatement           then return item.kind == :invocation
-    end
-
-    return false
+    return ( item.origin == :header and Partials.storage?( item ) )
   end
 
   def _header_body?(item)

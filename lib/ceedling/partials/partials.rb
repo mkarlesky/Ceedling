@@ -34,6 +34,8 @@ module Partials
   # A header or source file to be partialized, and what stages 6 and 7 made of it. A
   # preprocessed path is nil when that file wasn't written.
   #
+  # - `searched_filepath`: the module's real header, where only the compiler's search finds it.
+  #   `filepath` is nil then, and the module is read without its header.
   # - `raw_directives_only_filepath`: the -fdirectives-only output, line markers and every
   #   included header's macros intact. Nil in fallback.
   # - `assembled_filepath`: the file's own content with its #includes restored, which
@@ -43,11 +45,11 @@ module Partials
   # - `fallback`: true when this file was preprocessed without -fdirectives-only.
   ConfigFileInfo = Struct.new(
     :filepath, :raw_directives_only_filepath, :assembled_filepath, :raw_expansion_filepath, :expansion_filepath,
-    :fallback, :includes, keyword_init: true
+    :fallback, :includes, :searched_filepath, keyword_init: true
   ) do
     def initialize(
         filepath: nil, raw_directives_only_filepath: nil, assembled_filepath: nil, raw_expansion_filepath: nil,
-        expansion_filepath: nil, fallback: false, includes: []
+        expansion_filepath: nil, fallback: false, includes: [], searched_filepath: nil
       )
       super
     end
@@ -107,6 +109,20 @@ module Partials
   # stored or accessed, as `_Thread_local` and `_Atomic` do
   def self.named_type(var)
     return var.type.to_s.sub( /\A(?:(?:_Thread_local|thread_local|__thread|_Atomic)\s+)+/, '' )
+  end
+
+  # Whether an item from a header gives something storage. Each file reading that header then has
+  # its own, so a test would check a different object from the one the module changes. A
+  # function-scope static counts, wherever promotion left it. A macro invocation may define
+  # anything, so it counts too.
+  def self.storage?(item)
+    case item
+    when CExtractorTypes::CVariableDeclaration then return !item.extern?
+    when CExtractorTypes::CFunctionDefinition  then return item.body.to_s.match?( /\bstatic\b/ )
+    when CExtractorTypes::CStatement           then return item.kind == :invocation
+    end
+
+    return false
   end
 
   # A `static` function is private to its file
