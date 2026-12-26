@@ -27,6 +27,10 @@ module HeaderCollisionGuidance
     "Change the source's #include so it reaches the header the way the test does."
   ].freeze
 
+  # The words rule out anything between the #ifndef and its #define, which Ceedling doesn't read
+  # as a guard
+  INCLUDE_GUARD_OPTION = 'Give the header an include guard: #ifndef, #define on the next line, and #endif at the end of the file.'
+
   SHARED_DIRECTORY_CAUSES = [
     'One translation unit may define a type, a tag, or an enum value only once, and every declaration of a name must agree.',
     'An include guard keeps a header out the second time only when both arrivals are the same file. Two copies of a header, or two headers that declare one name, pass every guard.',
@@ -42,14 +46,15 @@ module HeaderCollisionGuidance
     'Add or fix the include guard of a header that arrives twice.'
   ].freeze
 
-  # `substitute` is 'mock' or 'Partial', whichever this test made of the header
-  def self.substituted_header(substitute:, mocks:, partials:)
+  # `substitute` is 'mock' or 'Partial', whichever this test made of the header. `guarded` leaves
+  # out the include guard option for a header that already has one.
+  def self.substituted_header(substitute:, mocks:, partials:, guarded:)
     remedy = 'the intermediate header that #includes it, without necessarily using it, to break the chain.'
     first, last = SUBSTITUTED_HEADER_OPTIONS
 
     return Reportinator.generate_guidance(
       causes:  ["A #{substitute} replaces a header only where an #include names it and the search paths find the substitute first.", *SUBSTITUTED_HEADER_CAUSES],
-      options: [first, GuidancePhrases.substitute( remedy, mocks: mocks, partials: partials ), last]
+      options: [first, GuidancePhrases.substitute( remedy, mocks: mocks, partials: partials ), last, (INCLUDE_GUARD_OPTION unless guarded)]
     )
   end
 
