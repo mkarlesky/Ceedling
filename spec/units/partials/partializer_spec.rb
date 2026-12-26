@@ -11,6 +11,10 @@ require 'ceedling/includes/includes'
 require 'ceedling/partials/partializer'
 require 'ceedling/partials/partials'
 require 'ceedling/partials/partializer_config'
+require 'ceedling/includes/header_search'
+require 'ceedling/includes/prioritized_headers'
+require 'ceedling/paths/collection_index'
+require 'ceedling/filename_extension'
 require 'ceedling/reportinator'
 require 'ceedling/c_extractor/c_extractor_types'
 require 'ceedling/c_extractor/c_extractor_defined_type'
@@ -201,6 +205,7 @@ describe Partializer do
       end
 
       it "raises when it names no file, neither a header nor a source" do
+        allow(@configurator).to receive(:extension_header).and_return( FilenameExtension.new( '.h' ) )
         configs = { 'drivers/uart/confg' => make_config(tests: make_tests(present: true), mocks: make_mocks(present: false)) }
 
         allow(@file_finder).to receive(:find_header_file).and_return(nil)
@@ -235,6 +240,290 @@ describe Partializer do
           @partializer.populate_filepaths(configs)
 
           expect(configs[name].source.filepath).to eq('src/drivers/calc.c')
+        end
+      end
+    end
+
+    # A module's real files, looked up through the search its test's compiler makes
+    context "with the test's header search" do
+      before(:each) do
+        allow(@configurator).to receive(:extension_header).and_return( FilenameExtension.new( ['.h', '.hpp'] ) )
+        # No symlinks, so a path's one spelling comes from its text
+        allow(ProjectPaths).to receive(:canonical) { |path| ProjectPaths.relative( ProjectPaths.absolute( path ) ) }
+      end
+
+      # A search of `paths` over a project holding only `headers`
+      def search_of(paths, headers)
+        lister = lambda do |dir|
+          headers.select { |header| ProjectPaths.absolute( File.dirname( header ) ) == ProjectPaths.absolute( dir ) }
+                 .map { |header| File.join( dir, File.basename( header ) ) }
+        end
+        return HeaderSearch.new( paths, lister )
+      end
+
+      # The header lookup's own collection, in the order given
+      def ranked(headers)
+        return PrioritizedHeaders.new( CollectionIndex.new( PathList.new( headers ) ) ) { |found| found }
+      end
+
+      def config_of(name, tests: nil, mocks: nil)
+        return PartializerConfig::Config.new(
+          module: name,
+          tests:  PartializerConfig::PartialFunctions.new( type: tests ),
+          mocks:  PartializerConfig::PartialFunctions.new( type: mocks )
+        )
+      end
+
+      # One module's config after its files are found. `header` and `source` are what the lookups give.
+      def populate(name, header:, source:, search:, headers: [], tests: Partials::PUBLIC, mocks: nil)
+        config = config_of( name, tests: tests, mocks: mocks )
+        allow(@file_finder).to receive(:find_header_file).and_return( header )
+        allow(@file_finder).to receive(:find_source_file).and_return( source )
+        @partializer.populate_filepaths( { name => config }, collection: ranked( headers ), search: search, test_filepath: 'test/test_a.c' )
+        return config
+      end
+
+      context "where the lookup finds no header" do
+        it "keeps the header the search finds apart from a Partial built from its source" do
+          config = populate( 'src/drivers/uart', header: nil, source: 'src/drivers/uart.c', search: search_of( ['.'], ['src/drivers/uart.h'] ) )
+
+          expect(config.header.filepath).to be_nil
+          expect(config.header.searched_filepath).to eq( 'src/drivers/uart.h' )
+        end
+
+        it "takes the header the search finds for a module named by directory with no source" do
+          config = populate( 'src/drivers/uart', header: nil, source: nil, search: search_of( ['.'], ['src/drivers/uart.h'] ) )
+
+          expect(config.header.filepath).to eq( 'src/drivers/uart.h' )
+          expect(config.header.searched_filepath).to be_nil
+        end
+
+        # Such a Partial builds with nothing in it, so the header can only be an addition
+        it "keeps the header the search finds apart for a bare name with no source" do
+          config = populate( 'uart', header: nil, source: nil, search: search_of( ['src'], ['src/uart.h'] ) )
+
+          expect(config.header.filepath).to be_nil
+          expect(config.header.searched_filepath).to eq( 'src/uart.h' )
+        end
+
+        it "looks for each header extension" do
+          config = populate( 'drivers/uart', header: nil, source: 'src/drivers/uart.c', search: search_of( ['src'], ['src/drivers/uart.hpp'] ) )
+
+          expect(config.header.searched_filepath).to eq( 'src/drivers/uart.hpp' )
+        end
+
+        # The search also matches the end of a path, which no compiler does
+        it "records no header that only the end of its path matches" do
+          config = populate( 'drivers/uart', header: nil, source: 'src/drivers/uart.c', search: search_of( ['src/drivers'], ['src/drivers/uart.h'] ) )
+
+          expect(config.header.searched_filepath).to be_nil
+        end
+      end
+
+      it "records no searched header beside one the lookup finds" do
+        config = populate( 'drivers/uart', header: 'src/drivers/uart.h', source: 'src/drivers/uart.c', search: search_of( ['src'], ['src/drivers/uart.h'] ) )
+
+        expect(config.header.filepath).to eq( 'src/drivers/uart.h' )
+        expect(config.header.searched_filepath).to be_nil
+      end
+
+      context "where the compiler would read another header" do
+        before(:each) do
+          @headers = ['lib/drivers/sensor.h', 'src/drivers/sensor.h']
+          @logged  = []
+          allow(@loginator).to receive(:log_once) { |message, *how, cause:| @logged << [message, how, cause] }
+        end
+
+        def message
+          expect(@logged.length).to eq( 1 )
+          return @logged.first.first
+        end
+
+        def explain(name = 'drivers/sensor', paths: ['lib/drivers', 'src'], header: 'lib/drivers/sensor.h', **options)
+          return populate( name, header: header, source: 'lib/drivers/sensor.c', headers: @headers, search: search_of( paths, @headers ), **options )
+        end
+
+        it "keeps the header it found and says which one the compiler reads" do
+          config = explain( tests: Partials::ACCUMULATE )
+
+          expect(config.header.filepath).to eq( 'lib/drivers/sensor.h' )
+          expect(message).to eq( <<~TEXT )
+            'test/test_a.c' may test a Partial of the wrong module. TEST_PARTIAL_MODULE_AT(drivers, sensor) uses 'lib/drivers/sensor.h', but the compiler would read 'src/drivers/sensor.h' for #include "drivers/sensor.h".
+
+            HOW THIS HAPPENS: Ceedling matched the end of the header's path, as earlier releases do, and 'lib/drivers/' comes first.
+
+            NOTE: A future release will use the header the compiler reads.
+
+            To use 'src/drivers/sensor.h' now, write 'src/drivers' for 'drivers' in each Partial directive for this module, and add '.' to :paths ↳ :include.
+          TEXT
+        end
+
+        # One change settles the cause for every test, so the test takes no part in it
+        it "logs a notice once for its cause, which leaves out the test" do
+          explain
+
+          _, how, cause = @logged.first
+          expect(how).to eq( [Verbosity::COMPLAIN, LogLabels::NOTICE] )
+          expect(cause).to eq( [:partial_header, 'drivers/sensor.h', 'lib/drivers/sensor.h', 'src/drivers/sensor.h'] )
+        end
+
+        it "says a Mock Partial may mock the wrong module" do
+          explain( tests: nil, mocks: Partials::PUBLIC )
+
+          expect(message).to start_with( "'test/test_a.c' may mock the wrong module. MOCK_PARTIAL_PUBLIC_MODULE_AT(drivers, sensor) uses" )
+        end
+
+        it "names the directive each choice of functions comes from" do
+          { Partials::PUBLIC => 'PUBLIC_', Partials::PRIVATE => 'PRIVATE_', Partials::DEDUCT => 'ALL_', Partials::ACCUMULATE => '' }.each do |type, scope|
+            @logged.clear
+            explain( tests: type )
+            expect(message).to include( " TEST_PARTIAL_#{scope}MODULE_AT(drivers, sensor) uses" )
+          end
+        end
+
+        # A search path listed alone collects only the headers directly in it
+        it "offers the longer name of a header the lookup's collection doesn't hold" do
+          populate( 'drivers/sensor', header: 'lib/drivers/sensor.h', source: 'lib/drivers/sensor.c', headers: ['lib/drivers/sensor.h'],
+                                      search: search_of( ['lib/drivers', 'src'], @headers ) )
+
+          expect(message).to include( "write 'src/drivers' for 'drivers' in each Partial directive for this module, and add '.' to" )
+        end
+
+        it "leaves search order out where it didn't decide" do
+          explain( paths: ['.', 'src'] )
+
+          expect(message).to include( "as earlier releases do.\n" )
+        end
+
+        it "leaves search order out for a header below no search path" do
+          @headers = ['extra/drivers/sensor.h', 'src/drivers/sensor.h']
+          explain( paths: ['test', 'src'], header: 'extra/drivers/sensor.h' )
+
+          expect(message).to include( "as earlier releases do.\n" )
+        end
+
+        it "leaves '.' out of its advice where the new text joins a search path already" do
+          explain( paths: ['lib/drivers', 'src', '.'] )
+
+          expect(message).to end_with( "in each Partial directive for this module.\n" )
+        end
+
+        it "offers a bare name the directive that takes a directory" do
+          explain( 'sensor', paths: ['src/drivers', 'lib/drivers'] )
+
+          expect(message).to include( ' TEST_PARTIAL_PUBLIC_MODULE(sensor) uses' )
+          expect(message).to include( 'write the `_AT` form of each Partial directive for this module, as in TEST_PARTIAL_PUBLIC_MODULE_AT(src/drivers, sensor), and add' )
+        end
+
+        # A mock of public functions reads its header alone
+        it "offers the longer name where the module needs no source" do
+          expect(@file_finder).to_not receive(:find_source_file)
+          explain( tests: nil, mocks: Partials::PUBLIC )
+
+          expect(message).to include( "To use 'src/drivers/sensor.h' now" )
+        end
+
+        it "says nothing where both are one file spelled two ways" do
+          explain( paths: ['./lib'] )
+
+          expect(@logged).to be_empty
+        end
+
+        it "says nothing where both are one file through a symlink" do
+          allow(ProjectPaths).to receive(:canonical).and_return( 'lib/drivers/sensor.h' )
+          explain
+
+          expect(@logged).to be_empty
+        end
+
+        it "says nothing where the compiler finds only a header of another extension" do
+          @headers = ['lib/drivers/sensor.h', 'src/drivers/sensor.hpp']
+          explain
+
+          expect(@logged).to be_empty
+        end
+
+        context "with no advice that works" do
+          def expect_no_advice
+            expect(message).to end_with( "NOTE: A future release will use the header the compiler reads.\n" )
+          end
+
+          it "offers none for a header beside the project's directory" do
+            @headers = ['lib/drivers/sensor.h', '../shared/drivers/sensor.h']
+            explain( paths: ['lib/drivers', '../shared'] )
+
+            expect_no_advice
+          end
+
+          it "offers none for a header on another drive" do
+            allow(ProjectPaths).to receive(:canonical) { |path| path.start_with?( 'src/' ) ? "D:/#{path}" : path }
+            explain
+
+            expect_no_advice
+          end
+
+          it "offers none for a header directly in the project's directory" do
+            @headers = ['lib/sensor.h', 'sensor.h']
+            explain( 'sensor', paths: ['.'], header: 'lib/sensor.h' )
+
+            expect_no_advice
+          end
+
+          it "offers none where the longer name would find another header" do
+            @headers = ['lib/src/drivers/sensor.h', 'src/drivers/sensor.h']
+            explain( paths: ['lib/src/drivers', 'src'], header: 'lib/src/drivers/sensor.h' )
+
+            expect_no_advice
+          end
+
+          it "offers none where the compiler would read another header for the longer text" do
+            @headers = ['lib/drivers/sensor.h', 'src/drivers/sensor.h', 'lib/src/drivers/sensor.h']
+            populate( 'drivers/sensor', header: 'lib/drivers/sensor.h', source: 'lib/drivers/sensor.c', headers: @headers.first( 2 ),
+                                        search: search_of( ['src', 'lib'], @headers ) )
+
+            expect_no_advice
+          end
+
+          it "offers none where the longer name would find no source" do
+            allow(@file_finder).to receive(:find_header_file).and_return( 'lib/drivers/sensor.h' )
+            allow(@file_finder).to receive(:find_source_file).with( 'drivers/sensor', :ignore ).and_return( 'code/drivers/sensor.c' )
+            allow(@file_finder).to receive(:find_source_file).with( 'src/drivers/sensor', :silent ).and_return( nil )
+            @partializer.populate_filepaths(
+              { 'drivers/sensor' => config_of( 'drivers/sensor', tests: Partials::PUBLIC ) },
+              collection: ranked( @headers ), search: search_of( ['lib/drivers', 'src'], @headers ), test_filepath: 'test/test_a.c'
+            )
+
+            expect_no_advice
+          end
+        end
+      end
+
+      context "where a module named by directory has neither file" do
+        def refusal(name, **types)
+          populate( name, header: nil, source: nil, search: search_of( ['src'], [] ), **types )
+          return nil
+        rescue CeedlingException => e
+          return e.message
+        end
+
+        it "names the test and its directive, what was looked for, and what to change" do
+          expect(refusal( 'drivers/sensor', tests: Partials::ACCUMULATE )).to eq( <<~TEXT )
+            'test/test_a.c' can't be built. TEST_PARTIAL_MODULE_AT(drivers, sensor) names no header or source file.
+
+            HOW THIS HAPPENS: Ceedling looked for 'drivers/sensor.h' or 'drivers/sensor.hpp' in each of this test's search paths, then for a header or source file whose path ends with 'drivers/sensor'.
+
+            OPTIONS:
+            1. Check the spelling of the module and its directory.
+            2. Add the directory that holds 'drivers/' to :paths ↳ :include.
+          TEXT
+        end
+
+        it "names a Mock Partial's own directive" do
+          expect(refusal( 'src/hal/sensor', tests: nil, mocks: Partials::PRIVATE )).to include( 'MOCK_PARTIAL_PRIVATE_MODULE_AT(src/hal, sensor) names no' )
+        end
+
+        it "lets a bare name with no files pass" do
+          expect(refusal( 'sensor' )).to be_nil
         end
       end
     end

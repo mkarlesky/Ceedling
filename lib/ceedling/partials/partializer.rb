@@ -17,6 +17,8 @@ require 'ceedling/constants'
 require 'ceedling/filesystem/path_matcher'
 require 'ceedling/filesystem/project_paths'
 require 'ceedling/filesystem/path_mirror'
+require 'ceedling/includes/header_search'
+require 'ceedling/paths/matchinator'
 require 'ceedling/encodinator'
 require 'ceedling/reportinator'
 
@@ -32,6 +34,9 @@ class Partializer
 
   # A typedef of a struct or union, whose type a variable may hold before it is complete
   AGGREGATE_TYPEDEF = /\Atypedef\s+(?:struct|union)(?![\w$])/ unless const_defined?(:AGGREGATE_TYPEDEF, false)
+
+  # The word each choice of functions adds to a directive's name, as in TEST_PARTIAL_ALL_MODULE()
+  DIRECTIVE_SCOPES = { Partials::PUBLIC => 'PUBLIC_', Partials::PRIVATE => 'PRIVATE_', Partials::DEDUCT => 'ALL_' }.freeze unless const_defined?(:DIRECTIVE_SCOPES, false)
 
   # Closes every notice that sends the reader to the Partials docs
   PARTIALS_CONVENTIONS_NOTICE_CLOSING = 'See the docs on Partials conventions.' unless const_defined?(:PARTIALS_CONVENTIONS_NOTICE_CLOSING, false)
@@ -214,7 +219,11 @@ class Partializer
   #
   # The source is then found by way of the resolved header, so a bare module name
   # cannot pair one module's header with another module's source.
-  def populate_filepaths(configs, collection: nil, test_filepath: nil)
+  #
+  # `search` is the test's HeaderSearch, which finds a header as the compiler does. It adds a
+  # header the lookup misses, and tells of one the compiler would read in another's place.
+  # `collection` must rank headers as a PrioritizedHeaders does wherever `search` is given.
+  def populate_filepaths(configs, collection: nil, search: nil, test_filepath: nil)
     configs.each do |_module, config|
       # Every partial involves processing header files
       config.header.filepath = @file_finder.find_header_file(_module, :ignore, collection: collection)
@@ -225,10 +234,111 @@ class Partializer
         config.source.filepath = _find_module_source(_module, config.header.filepath)
       end
 
-      _validate_named_directory_resolved!(_module, config.header.filepath || config.source.filepath, test_filepath)
+      unless search.nil?
+        _record_searched_header( _module, config, search )
+        _explain_other_header( _module, config, collection, search, test_filepath )
+      end
+
+      _validate_named_directory_resolved!( _module, config, test_filepath )
     end
 
     return configs
+  end
+
+  # Records the header only the compiler's search finds. A module named by directory with no
+  # source has nothing else to build from, so the header is its own. Any other Partial builds
+  # without it, so it's kept apart in `searched_filepath`, and `filepath` stays nil.
+  def _record_searched_header(_module, config, search)
+    return unless config.header.filepath.nil?
+
+    searched = _header_texts( _module ).filter_map { |text| _joined_header( text, search ) }.first
+    if config.source.filepath.nil? and _names_directory?( _module )
+      config.header.filepath = searched
+    else
+      config.header.searched_filepath = searched
+    end
+  end
+
+  # The texts an #include could name a module's header by, one for each header extension
+  def _header_texts(_module)
+    return @configurator.extension_header.candidates( _module )
+  end
+
+  # The header the compiler reads for `text`, joined with each search path in order, or nil.
+  # A search's other ways to match a text are Ceedling's own, so only a true join counts.
+  def _joined_header(text, search)
+    return nil unless search.joins?( text )
+
+    return HeaderSearch.normalized( search.header_candidates( text ).first )
+  end
+
+  # Tells of a Partial made from one header where the compiler would read another for the
+  # same text. The lookup matches the end of a path at any depth, so the two can differ.
+  def _explain_other_header(_module, config, collection, search, test_filepath)
+    header = config.header.filepath
+    text   = header && _header_texts( _module ).find { |candidate| File.extname( candidate ) == File.extname( header ) }
+    joined = text && _joined_header( text, search )
+    return if joined.nil? or _same_file?( header, joined )
+
+    read    = ProjectPaths.canonical( joined )
+    first   = _earlier_search_path( header, joined, search )
+    message = Reportinator.generate_guidance(
+      lead:    "#{_test_subject( test_filepath )} may #{config.tests.type ? 'test a Partial of' : 'mock'} the wrong module. " \
+               "#{_directive( _module, config )} uses '#{header}', but the compiler would read '#{read}' for #include \"#{text}\".",
+      causes:  "Ceedling matched the end of the header's path, as earlier releases do#{", and '#{first}/' comes first" if first}.",
+      notes:   'A future release will use the header the compiler reads.',
+      options: _choose_header_advice( _module, config, read, collection, search )
+    )
+
+    @loginator.log_once( message, Verbosity::COMPLAIN, LogLabels::NOTICE, cause: [:partial_header, text, header, read] )
+  end
+
+  # The search path that put `header` ahead of `other`: the first one above `header`, where it
+  # comes before every one above `other`. Nil where search order didn't decide.
+  def _earlier_search_path(header, other, search)
+    ours, theirs = [header, other].map { |file| search.paths.index { |path| Matchinator.contains?( path, file ) } }
+    return nil if ours.nil? or theirs.nil? or ours >= theirs
+
+    return ProjectPaths.relative( ProjectPaths.absolute( search.paths[ours] ) )
+  end
+
+  # How to name the module whose header is `read`, by that header's whole directory. Nil where
+  # that name can't be written in a directive, or would find another header or lose the source.
+  def _choose_header_advice(_module, config, read, collection, search)
+    dir = File.dirname( read )
+    return nil if PathMatcher.absolute?( read ) or read.start_with?( '../' )
+
+    name   = File.join( dir, File.basename( _module ) )
+    text   = name.ext( File.extname( read ) )
+    joined = _joined_header( text, search )
+    # Neither the lookup nor the compiler may find another header by the new name. Where the
+    # lookup finds none, the search finds this one through the `.` it gains.
+    return nil unless [collection.header_candidates( text ).first, joined].compact.all? { |found| _same_file?( found, read ) }
+    return nil if config.source.filepath and @file_finder.find_source_file( name, :silent ).nil?
+
+    change = "write '#{dir}' for '#{File.dirname( _module )}' in each Partial directive for this module"
+    change = "write the `_AT` form of each Partial directive for this module, as in #{_directive( name, config )}" unless _names_directory?( _module )
+    return "To use '#{read}' now, #{change}#{", and add '.' to :paths ↳ :include" if joined.nil?}."
+  end
+
+  # Whether two paths name one file, whichever symlinks they pass through
+  def _same_file?(path, other)
+    return ProjectPaths.same?( ProjectPaths.canonical( path ), ProjectPaths.canonical( other ) )
+  end
+
+  # The directive that made a Partial, as a test writes it. The choice of functions names the
+  # macro. A module both tested and mocked is named by its test directive.
+  def _directive(_module, config)
+    kind, functions = config.tests.type ? ['TEST', config.tests] : ['MOCK', config.mocks]
+    macro = "#{kind}_PARTIAL_#{DIRECTIVE_SCOPES[functions.type]}MODULE"
+    return "#{macro}(#{_module})" unless _names_directory?( _module )
+
+    return "#{macro}_AT(#{File.dirname( _module )}, #{File.basename( _module )})"
+  end
+
+  # How a message opens with its test
+  def _test_subject(test_filepath)
+    return test_filepath.nil? ? 'This test' : "'#{test_filepath}'"
   end
 
   # A module named by directory was spelled out by its author, so it is looked up
@@ -266,16 +376,22 @@ class Partializer
   # degenerate Partial. A directory that matches neither a header nor a source is a typo
   # worth saying so, since naming the directory was a deliberate act and no older
   # behavior is at stake.
-  def _validate_named_directory_resolved!(_module, found_filepath, test_filepath)
+  def _validate_named_directory_resolved!(_module, config, test_filepath)
     return unless _names_directory?(_module)
-    return unless found_filepath.nil?
+    return unless [config.header.filepath, config.source.filepath].compact.empty?
 
-    location = test_filepath.nil? ? '' : " referenced in #{test_filepath}"
+    texts = _header_texts( _module ).map { |text| "'#{text}'" }.join( ' or ' )
 
     raise CeedlingException.new(
-      "Partial module '#{_module}'#{location} matches no files. " \
-      "A Partial's directory is matched against the trailing end of a module's path, " \
-      "so check the spelling of both the directory and the module."
+      Reportinator.generate_guidance(
+        lead:    "#{_test_subject( test_filepath )} can't be built. #{_directive( _module, config )} names no header or source file.",
+        causes:  "Ceedling looked for #{texts} in each of this test's search paths, then for a header or source file " \
+                 "whose path ends with '#{_module}'.",
+        options: [
+          'Check the spelling of the module and its directory.',
+          "Add the directory that holds '#{File.dirname( _module )}/' to :paths ↳ :include."
+        ]
+      )
     )
   end
 
