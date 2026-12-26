@@ -1,0 +1,36 @@
+note: "As sizes, with a test that passes though the module writes past the field the test reads"
+tree:
+  src/cfg.h: |
+    #ifndef CFG_H
+    #define CFG_H
+    #define CFG_BIG 1
+    #endif
+  src/buf.h: |
+    #ifndef BUF_H
+    #define BUF_H
+    #ifdef CFG_BIG
+    #define BUF_WIDTH 64
+    #else
+    #define BUF_WIDTH 4
+    #endif
+    typedef struct { char data[BUF_WIDTH]; int used; } buf_t;
+    int buf_push(buf_t *b);
+    #endif
+  src/buf.c: |
+    #include "cfg.h"
+    #include "buf.h"
+    int buf_push(buf_t *b) { __builtin_printf("code writes at %d\n", (int)((char *)&b->used - (char *)b)); b->used = -1; return 0; }
+  src/log.h: |
+    #ifndef LOG_H
+    #define LOG_H
+    #include "cfg.h"
+    #include "buf.h"
+    #endif
+  test/test_buf.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include "log.h"
+    #include TEST_PARTIAL_ALL_MODULE(buf)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_push(void) { static buf_t b; buf_push(&b); __builtin_printf("test reads at %d\n", (int)((char *)&b.used - (char *)&b)); TEST_ASSERT_EQUAL(0, b.used); }

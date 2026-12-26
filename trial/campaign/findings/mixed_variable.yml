@@ -1,0 +1,32 @@
+note: "The test includes the real motor.h ahead of its Partial. plain: nothing collides. typed: another file needs the second form"
+variants:
+  plain: { defines: { test: [] } }
+  typed: { defines: { test: ["TYPED"] } }
+tree:
+  src/dma.h: |
+    #ifndef DMA_H
+    #define DMA_H
+    #ifdef TYPED
+    typedef struct { int v; } dma_t;
+    #endif
+    int dma_get(void);
+    #endif
+  src/dma.c: |
+    #include "motor.h"
+    #include "dma.h"
+    int dma_get(void) { return motor_count(); }
+  src/motor.h: |
+    #ifndef MOTOR_H
+    #define MOTOR_H
+    #include "dma.h"
+    static inline int motor_count(void) { static int n = 0; __builtin_printf("code %p\n", (void *)&n); return ++n; }
+    #endif
+  test/test_dma.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(dma)
+    #include "motor.h"
+    #include TEST_PARTIAL_PRIVATE_MODULE(motor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_reset(void) { motor_count(); PARTIAL_LOCAL_VAR(motor_count, n) = 0; __builtin_printf("test %p\n", (void *)&PARTIAL_LOCAL_VAR(motor_count, n)); TEST_ASSERT_EQUAL(0, PARTIAL_LOCAL_VAR(motor_count, n)); }

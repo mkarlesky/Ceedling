@@ -1,0 +1,33 @@
+note: "sensor.h's #if asks for ring.h's macro, which sensor.c defines first. Nothing here collides, so master builds it"
+variants:
+  all: { project: { use_test_preprocessor: ":all" } }
+  none: { project: { use_test_preprocessor: ":none" } }
+  mocks: { project: { use_test_preprocessor: ":mocks" } }
+  tests: { project: { use_test_preprocessor: ":tests" } }
+tree:
+  src/ring.h: |
+    #ifndef RING_H
+    #define RING_H
+    #define RING_SETTING 2
+    #endif
+  src/sensor.h: |
+    #ifndef SENSOR_H
+    #define SENSOR_H
+    #if defined(RING_SETTING)
+    #define SENSOR_WIDTH 5
+    #else
+    #define SENSOR_WIDTH 11
+    #endif
+    int sensor_base(void);
+    #endif
+  src/sensor.c: |
+    #include "ring.h"
+    #include "sensor.h"
+    int sensor_base(void) { return SENSOR_WIDTH; }
+  test/test_sensor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_PUBLIC_MODULE(sensor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_base(void) { TEST_ASSERT_EQUAL(5, sensor_base()); }

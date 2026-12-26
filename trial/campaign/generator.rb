@@ -64,9 +64,10 @@ module Campaign
   class Project
     attr_reader :mods, :tree, :settings, :traits, :checks, :rejected, :decoys, :why
 
+    # With `direct`, each test also calls the inline functions it mocks, straight from the test file.
     # `work` is an empty directory to compile in. Raises Reject when no valid project comes of many draws.
-    def initialize(seed, index, work, tries: 80)
-      @rejected = 0
+    def initialize(seed, index, work, tries: 80, direct: false)
+      @rejected = 0; @direct = direct
       tries.times do |n|
         @r = Random.new(seed * 10_000_019 + index * 131 + n * 7_368_787)
         begin
@@ -686,8 +687,16 @@ module Campaign
         out << view(on, m)
       end
       @mods.select { |m| m.role == :mockp }.each { |m| out << view(on, m) }
-      # Tested code that reads another tested module's variable
+      out.concat(direct_calls(on)) if @direct
       out.compact
+    end
+
+    def direct_calls(on)
+      @mods.select { |m| %i[mockp both].include?(m.role) }.flat_map { |m| m.mocked.select { |f| f.kind == :inline } }.map do |f|
+        name = "test_mocked_#{f.name}#{f.mod.idx}"; arg = f.shape == :int ? '4' : ''
+        @checks << { name: name, ran: [], mocks: [f.name] }
+        "void #{name}(void) { #{trace(on, "BEG #{name}")}#{f.name}_ExpectAndReturn(#{[arg, f.mockval].reject { |x| x == '' }.join(', ')}); TEST_ASSERT_EQUAL(#{f.mockval}, #{f.name}(#{arg})); }"
+      end
     end
 
     def call_text(f)

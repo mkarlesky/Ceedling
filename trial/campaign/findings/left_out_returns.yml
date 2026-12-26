@@ -1,0 +1,34 @@
+note: "Only the compiler's search finds led.h, which holds a static variable. led.c reaches it again through fix.h, a second tested module. alone: led.c doesn't include fix.h"
+project: { paths: { include: ["."] } }
+orders:
+  through_fix: ['#include "src/hal/fix.h"']
+  alone: ['']
+tree:
+  src/led.h: |
+    #ifndef LED_H
+    #define LED_H
+    static int led_count = 0;
+    int led_push(void);
+    #endif
+  src/led.c: |
+    @ORDER@
+    #include "src/led.h"
+    int led_push(void) { __builtin_printf("code %p\n", (void *)&led_count); return ++led_count; }
+  src/hal/fix.h: |
+    #ifndef FIX_H
+    #define FIX_H
+    #include "src/led.h"
+    typedef int fix_t;
+    fix_t fix_get(void);
+    #endif
+  src/hal/fix.c: |
+    #include "src/hal/fix.h"
+    fix_t fix_get(void) { return 5; }
+  test/test_led.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE_AT(src, led)
+    #include TEST_PARTIAL_ALL_MODULE_AT(src/hal, fix)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_reset(void) { led_push(); led_count = 0; __builtin_printf("test %p\n", (void *)&led_count); TEST_ASSERT_EQUAL(0, led_count); }

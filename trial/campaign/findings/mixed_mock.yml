@@ -1,0 +1,38 @@
+note: "The test includes the real motor.h ahead of its mock and calls motor_scale(), which it mocks"
+project: { cmock: { plugins: [":ignore"] } }
+variants:
+  plain: { defines: { test: [] } }
+  typed: { defines: { test: ["TYPED"] } }
+tree:
+  src/dma.h: |
+    #ifndef DMA_H
+    #define DMA_H
+    #ifdef TYPED
+    typedef struct { int v; } dma_t;
+    #endif
+    int dma_get(void);
+    #endif
+  src/dma.c: |
+    #include "helper.h"
+    #include "dma.h"
+    int dma_get(void) { return helper(); }
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "dma.h"
+    static inline int helper(void) { return 3; }
+    #endif
+  src/motor.h: |
+    #ifndef MOTOR_H
+    #define MOTOR_H
+    static inline int motor_scale(int x) { __builtin_printf("REAL motor_scale\n"); return x * 2; }
+    #endif
+  test/test_dma.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(dma)
+    #include "motor.h"
+    #include MOCK_PARTIAL_ALL_MODULE(motor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_scale(void) { motor_scale_IgnoreAndReturn(8); TEST_ASSERT_EQUAL(8, motor_scale(4)); TEST_ASSERT_EQUAL(3, dma_get()); }

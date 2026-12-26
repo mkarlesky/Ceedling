@@ -54,7 +54,8 @@ module Campaign
       raise 'the project does not show it' unless shows?(@benches[0], tree, settings)
       loop do
         size = tree.values.sum { |t| t.lines.size } + tree.size + YAML.dump(settings).size
-        # Whole files, then runs of lines, longest first, then settings
+        # Whole modules, whole files, then runs of lines, longest first, then parts of a line, then settings
+        while (hit = first(modules(tree), settings)) do tree = hit[0] end
         while (hit = first(tree.keys.map { |f| [tree.reject { |k, _| k == f }, nil] }, settings)) do tree = hit[0] end
         [16, 8, 4, 2, 1].each do |n|
           loop do
@@ -65,10 +66,27 @@ module Campaign
             tree = hit[0]
           end
         end
+        while (hit = first(terms(tree), settings)) do tree = hit[0] end
         while (hit = first(smaller(settings).map { |s| [tree, s] }, settings)) do settings = hit[1] end
         break if tree.values.sum { |t| t.lines.size } + tree.size + YAML.dump(settings).size == size
       end
       [tree, settings]
+    end
+
+    # Each module gone, with every line that names it, and with each sum's terms that do
+    def modules(tree)
+      tree.keys.map { |f| File.basename(f, '.*') }.uniq.reject { |n| n.start_with?('test_') }.flat_map do |n|
+        rest  = tree.reject { |f, _| File.basename(f, '.*') == n }
+        named = /\b(mock_|test_|test_view_)?#{n}\d*(_|\.h|\b)/i
+        [rest.transform_values { |t| t.lines.reject { |l| l =~ named }.join },
+         rest.transform_values { |t| t.lines.map { |l| l.gsub(/ \+ #{n}\d*_\w+(\([^()]*\))?/, '') }.reject { |l| l =~ named }.join }].map { |x| [x, nil] }
+      end
+    end
+
+    # One term of a sum gone. It changes the value a test expects, so it only helps where that value isn't in the text wanted.
+    def terms(tree)
+      return [] if @text&.start_with?('Expected')
+      tree.flat_map { |f, t| t.enum_for(:scan, / \+ (?:\w+(?:\([^()]*\)[\w()]*)?|\(int\)sizeof\([^()]*\))/).map { m = Regexp.last_match; [tree.merge(f => t[0...m.begin(0)] + t[m.end(0)..]), nil] } }
     end
 
     def pairs(lines)

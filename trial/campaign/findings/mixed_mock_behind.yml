@@ -1,0 +1,52 @@
+note: "motor.c reaches the real queue.h through ring.h, and the test mocks queue_count(). typed: dma.c, a second tested module, needs the second form"
+project: { cmock: { plugins: [":ignore"] } }
+variants:
+  plain: { defines: { test: [] } }
+  typed: { defines: { test: ["TYPED"] } }
+tree:
+  src/queue.h: |
+    #ifndef QUEUE_H
+    #define QUEUE_H
+    static inline int queue_count(void) { __builtin_printf("REAL queue_count\n"); return 1; }
+    #endif
+  src/ring.h: |
+    #ifndef RING_H
+    #define RING_H
+    #include "queue.h"
+    #endif
+  src/motor.h: |
+    #ifndef MOTOR_H
+    #define MOTOR_H
+    int motor_get(void);
+    #endif
+  src/motor.c: |
+    #include "motor.h"
+    #include "ring.h"
+    int motor_get(void) { return queue_count() > 0; }
+  src/dma.h: |
+    #ifndef DMA_H
+    #define DMA_H
+    #ifdef TYPED
+    typedef struct { int v; } dma_t;
+    #endif
+    int dma_get(void);
+    #endif
+  src/helper.h: |
+    #ifndef HELPER_H
+    #define HELPER_H
+    #include "dma.h"
+    #endif
+  src/dma.c: |
+    #include "helper.h"
+    #include "dma.h"
+    int dma_get(void) { return 3; }
+  test/test_motor.c: |
+    #include "unity.h"
+    #include "ceedling.h"
+    #include TEST_PARTIAL_ALL_MODULE(dma)
+    #include MOCK_PARTIAL_ALL_MODULE(queue)
+    #include TEST_PARTIAL_ALL_MODULE(motor)
+    void setUp(void) {}
+    void tearDown(void) {}
+    void test_get(void) { queue_count_IgnoreAndReturn(7); TEST_ASSERT_EQUAL(1, motor_get()); }
+    void test_dma(void) { TEST_ASSERT_EQUAL(3, dma_get()); }

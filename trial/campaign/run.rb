@@ -1,6 +1,6 @@
 # Builds generated projects with Partials on two checkouts and compares them.
 #
-#   ruby trial/campaign/run.rb --master DIR --branch DIR --seed N --from A --count N [-j PROCESSORS] -o OUT [--cc gcc13]
+#   ruby trial/campaign/run.rb --master DIR --branch DIR --seed N --from A --count N [-j PROCESSORS] -o OUT [--cc gcc13] [--direct]
 #
 # Each project is built with both checkouts at the same path, one after the other, so equal builds give equal
 # objects. For a project the branch alone builds, the branch builds it once more with prints that name each
@@ -39,9 +39,20 @@ module Campaign
       { ok: st.success? && out[/^TESTED:\s+(\d+)/, 1].to_i.positive? && out[/^PASSED:\s+(\d+)/, 1] == out[/^TESTED:\s+(\d+)/, 1],
         exit: st.exitstatus, tested: out[/^TESTED:\s+(\d+)/, 1].to_i, passed: out[/^PASSED:\s+(\d+)/, 1].to_i, out: out,
         second: gcc.grep(/ -c .*-o (\S+)/).select { |l| l.include?('-DCEEDLING_PARTIALS_SECOND_FORM') }.map { |l| l[/-o (\S+)/, 1].sub(%r{\Abuild/test/out/}, '') }.uniq,
-        objects: Dir.glob("#{app}/build/test/out/**/*.o").to_h { |f| [f.sub("#{app}/build/test/out/", ''), Digest::MD5.file(f).hexdigest] },
+        objects: digests(gcc),
         widths: widths,
         reads: Dir.glob("#{app}/build/test/dependencies/**/*.d").to_h { |f| [f.sub("#{app}/build/test/dependencies/", ''), read_files(f)] } }
+    end
+
+    # Each object's digest. Ceedling compiles an isolated source from a directory with a random name, which only the
+    # debug information holds, so it is taken out of those.
+    def digests(gcc)
+      moved = gcc.grep(%r{ -c \S*/d\d{8}-\S+ }).map { |l| l[/-o (\S+)/, 1] }
+      Dir.glob("#{app}/build/test/out/**/*.o").to_h do |f|
+        name = f.delete_prefix("#{app}/")
+        (system('objcopy', '-g', f, "#{@work}/plain.o"); f = "#{@work}/plain.o") if moved.include?(name)
+        [name.delete_prefix('build/test/out/'), Digest::MD5.file(f).hexdigest]
+      end
     end
 
     # The value each generated header gives a macro that an #if chose, in the first form and in the second
@@ -120,10 +131,10 @@ module Campaign
     File.write("#{dir}/#{name}.yml", YAML.dump({ 'note' => extra, 'project' => settings, 'tree' => tree }))
   end
 
-  def self.one(bench, seed, index, out)
+  def self.one(bench, seed, index, out, direct: false)
     row = { seed: seed, index: index }
     project = begin
-      Project.new(seed, index, "#{bench.app}_plain")
+      Project.new(seed, index, "#{bench.app}_plain", direct: direct)
     rescue Reject
       return row.merge(class: 'none')
     end
@@ -180,6 +191,7 @@ if $PROGRAM_NAME == __FILE__
     o.on('--count N', Integer) { |v| opts[:count] = v }
     o.on('--cc X') { |v| opts[:cc] = v }
     o.on('-j N', Integer) { |v| opts[:jobs] = v }
+    o.on('--direct') { opts[:direct] = true }
     o.on('-o X') { |v| opts[:out] = File.expand_path(v) }
   end.parse!
   FileUtils.mkdir_p(opts[:out])
@@ -192,7 +204,7 @@ if $PROGRAM_NAME == __FILE__
       bench = Campaign::Bench.new("#{opts[:out]}/work#{w}", { 'master' => opts[:master], 'branch' => opts[:branch] }, ENV.fetch('TRIAL_SHIMS'), opts[:cc])
       while (line = rd.sysread(10) rescue nil)
         row = begin
-          Timeout.timeout(120) { Campaign.one(bench, opts[:seed], line.to_i, opts[:out]) }
+          Timeout.timeout(120) { Campaign.one(bench, opts[:seed], line.to_i, opts[:out], direct: opts[:direct]) }
         rescue StandardError => e
           { seed: opts[:seed], index: line.to_i, class: 'not_run', error: "#{e.class} #{e.message[0, 200]} #{e.backtrace.first}" }
         end
