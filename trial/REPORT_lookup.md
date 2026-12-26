@@ -1,4 +1,4 @@
-Status: partial (the code is final unless a run below says otherwise; the random projects, the 235 trial projects and the system specs are still running)
+Status: complete
 
 # Finding a Partial module's files
 
@@ -106,10 +106,47 @@ B2's second option was followed in `m_b2_option`, and passes. Its first option i
 | advice for an absolute path | where the compiler would read another header with no advice that works offers none for a header on another drive |
 | advice weighs a source never used | where the compiler would read another header offers the longer name where the module needs no source |
 
+## Random projects
+
+`trial/lookup/random.rb MASTER BRANCH OUTDIR --runs N` builds random projects with both checkouts. Each has two to four directories that hold a `uart` module or part of one, headers named `.h` and `.hpp`, and one test. It draws `:paths` that begin at `.`, a tree or `tree/**`, spelled plainly, with `./` or absolute, along with `TEST_INCLUDE_PATH()`, `:files` additions and removals, bare and directory names, and the test and mock forms. A run's number and the seed repeat a project.
+
+It compares what each build compiled and linked, and every generated Partial's text. It also asks gcc which header the module's text reaches, with the build's own `-I` options, and checks the recorded header, B1 and B1's advice against that answer.
+
+1,000 projects, seed 1459:
+
+| Master, then my commit | Projects |
+| --- | --- |
+| Both pass | 780 |
+| Fails, then passes | 21 |
+| Both fail | 199 |
+| Passes, then fails | **0** |
+
+- **Both pass, with a difference: 26.** Each is the same. Master also compiled and linked the source of another `uart` module, and my commit doesn't. The generated Partials are the same text in all 780.
+- **Fails, then passes: 21.** In 16, the generated Partials are the same, and what changed is the `uart` source linked beside them. In 5 (runs 196, 349, 390, 864 and 880), the module has the header the search finds, used in full.
+- **Both fail, with another error: 37.** 31 are B2's new text. The other 6 (runs 29, 70, 284, 513, 656 and 758) are modules master refused. The search now finds their header, and the build stops later: twice for a function a `CONFIG` names, three times at the link, and once at a compile.
+- **B1 came 50 times,** each time where gcc reads another file and never elsewhere. 38 gave advice. Following it brought in the header it names, kept the source and ended the message, 38 times out of 38. This check reads the files each module resolved to. It doesn't ask that the build pass.
+- **A searched header was recorded in 78,** each the one gcc reads.
+- The project the generator didn't draw is `t_link_by_name`'s, where the source linked by mistake is needed. No other kind of stop showed.
+
+The harness was tested too. A header taken in full beside a source, a missing B1, and advice without its `.` were each reported. So was a stop, with the two checkouts swapped.
+
+Its first 200 runs listed five projects as "no module resolved". Both checkouts stop there before any lookup finishes, for an `#include` no search path reaches. I narrowed that rule, and the five no longer show when run again.
+
 ## What I ran
 
 - `rspec spec/units`: 8204 examples, 0 failures.
-- `rspec spec/integration`, with `PARTIALS_GENERATION_CC=gcc-14`: 886 examples, 0 failures, 13 pending.
+- `rspec spec/integration`, with `PARTIALS_GENERATION_CC=gcc-14`: 1167 examples, 0 failures, 15 pending.
 - The contract tier: 767 examples, 0 failures, 72 pending. No row changed.
 - RuboCop on the five files: no offenses. Master has none there either.
+- All 235 trial projects with gcc 13, 556 builds on each checkout, rebuilds included: only `t_link_by_name` and `w_link_option` (`as_is`) stop. The 199 projects that aren't mine show no difference at all.
+- System specs that build Partials: `sibling_header_collision`, `partials_delta_builds`, `header_search_paths`, `partial_originals`, `partials_carry`, `mocks_partials_configuration_validation`, `partials_function_pointers`, `partials_macro_decorators` and `test_source_file_directive`. 135 examples, 0 failures.
+- A project whose directory is also reached through a symlink: no B1.
 
+## What I did not check
+
+- **The lead's second form.** The searched header does nothing until it lands. I used the prototype in its place, for B1's advice alone.
+- **Trial and random projects with gcc 14 or clang.** The lookup runs before any compile, so I expect no difference.
+- **Windows and macOS,** and Ruby 3.0. I ran 3.3, and used no newer API that I know of.
+- **The random generator draws no assembly, no symlinks, no `:support` headers and one test for each project.** The first is covered by `w_asm_beside`, `w_gcov_asm` and `w_src_asm`.
+- **The other system specs,** such as the deployment and gcov ones.
+- **A directory named in a directive that the compiler rewrites,** such as `linux`, which gcc defines as `1`. B1 could advise one. That is a limit of the `_AT` macros today.

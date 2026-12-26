@@ -1,3 +1,8 @@
+# Plants faults in the lookup code, one at a time, and names an example that catches each.
+#
+#   ruby trial/lookup/faults.rb CHECKOUT WORKDIR [REGEXP]
+#
+# Each fault goes into a copy of the checkout below WORKDIR. REGEXP picks faults by name.
 require 'open3'; require 'fileutils'
 ROOT, S, = ARGV
 P='lib/ceedling/partials/partializer.rb'; T='lib/ceedling/test_invoker/test_build_planner.rb'
