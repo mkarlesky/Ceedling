@@ -24,9 +24,9 @@ current:
     all/lock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -75,7 +75,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.out...
+          Executing:
+          - Running test_lock.out...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -104,7 +118,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.out: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -156,6 +204,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -164,7 +218,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.out:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -178,14 +240,96 @@ current:
             path: build/vendor/ceedling/ceedling.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
           - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
             path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -207,9 +351,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -240,7 +384,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -262,14 +410,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -321,8 +462,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -330,26 +470,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -372,9 +493,9 @@ current:
     all/mock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -423,7 +544,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.out...
+          Executing:
+          - Running test_lock.out...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -452,7 +587,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.out: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -504,6 +673,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -512,7 +687,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.out:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -530,10 +713,92 @@ current:
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -555,9 +820,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -588,7 +853,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -610,14 +879,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -669,8 +931,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -678,26 +939,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -721,9 +963,9 @@ current:
     all/lock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -772,7 +1014,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.out...
+          Executing:
+          - Running test_lock.out...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -801,7 +1057,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.out: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -853,6 +1143,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -861,7 +1157,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.out:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -875,14 +1179,96 @@ current:
             path: build/vendor/ceedling/ceedling.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
           - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
             path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -904,9 +1290,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -937,7 +1323,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -959,14 +1349,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -1018,8 +1401,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -1027,26 +1409,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1069,9 +1432,9 @@ current:
     all/mock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1120,7 +1483,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.out...
+          Executing:
+          - Running test_lock.out...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -1149,7 +1526,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.out: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -1201,6 +1612,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -1209,7 +1626,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.out:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -1227,10 +1652,92 @@ current:
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1252,9 +1759,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1285,7 +1792,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -1307,14 +1818,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -1366,8 +1870,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -1375,26 +1878,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1418,9 +1902,9 @@ current:
     all/lock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1469,7 +1953,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.exe...
+          Executing:
+          - Running test_lock.exe...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -1498,7 +1996,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.exe: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -1550,6 +2082,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -1558,7 +2096,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.exe:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -1572,14 +2118,96 @@ current:
             path: build/vendor/ceedling/ceedling.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
           - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
             path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1601,9 +2229,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1634,7 +2262,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -1656,14 +2288,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -1715,8 +2340,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -1724,26 +2348,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1766,9 +2371,9 @@ current:
     all/mock_first:
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1817,7 +2422,21 @@ current:
           Determining Artifacts to Be Built...: []
           Building Objects:
           - Compiling test_lock.c...
+          - Compiling test/test_lock::ceedling_partial_lock_impl.c...
+          - Compiling test/test_lock::ceedling_partial_log_impl.c...
+          - Compiling test/test_lock::mock_ceedling_partial_timer_interface.c...
+          - Compiling test/test_lock::test_lock_runner.c...
+          - Compiling test/test_lock::unity.c...
+          - Compiling test/test_lock::cmock.c...
+          Building Test Executables:
+          - Linking test_lock.exe...
+          Executing:
+          - Running test_lock.exe...
         tests:
+          tested: 1
+          passed: 1
+          failed: 0
+          ignored: 0
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer) source: src/timer.c
@@ -1846,7 +2465,41 @@ current:
           - build/vendor/unity/src
           - build/vendor/cmock/src
           - build/vendor/ceedling
-        link: {}
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - build/test/mocks/test/test_lock/_t_
+          - build/test/partials/test/test_lock/_t_
+          - src
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+          - build/vendor/ceedling
+          test/test_lock build/vendor/unity/src/unity.c:
+          - build/vendor/unity/src
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - build/vendor/unity/src
+          - build/vendor/cmock/src
+        link:
+          build/test/out/test/test_lock/_t_/test_lock.exe: []
       placements:
         mocks:
         - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
@@ -1898,6 +2551,12 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
         objects:
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c: build/test/out/test/test_lock/_t_/mock_ceedling_partial_timer_interface.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_lock_impl.o
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c: build/test/out/test/test_lock/_t_/ceedling_partial_log_impl.o
+          test/test_lock build/test/runners/test/test_lock_runner.c: build/test/out/test/test_lock/_t_/test_lock_runner.o
+          test/test_lock build/vendor/cmock/src/cmock.c: build/test/out/test/test_lock/_t_/cmock.o
+          test/test_lock build/vendor/unity/src/unity.c: build/test/out/test/test_lock/_t_/unity.o
           test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
         mock_headers: {}
         isolation: {}
@@ -1906,7 +2565,15 @@ current:
           - build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           runners:
           - build/test/runners/test/test_lock_runner.c
-      link_set: {}
+      link_set:
+        build/test/out/test/test_lock/_t_/test_lock.exe:
+        - test/test_lock.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+        - build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+        - build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+        - build/test/runners/test/test_lock_runner.c
+        - build/vendor/unity/src/unity.c
+        - build/vendor/cmock/src/cmock.c
       entered:
         dependencies:
           test/test_lock test/test_lock.c:
@@ -1924,10 +2591,92 @@ current:
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
           - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
             path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          test/test_lock build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c:
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.c
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c:
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          test/test_lock build/test/runners/test/test_lock_runner.c:
+          - raw: build/test/runners/test/test_lock_runner.c
+            path: build/test/runners/test/test_lock_runner.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
+          - raw: src/log.h
+            path: src/log.h
+          - raw: src/timer.h
+            path: src/timer.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
+          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
+          test/test_lock build/vendor/unity/src/unity.c:
+          - raw: build/vendor/unity/src/unity.c
+            path: build/vendor/unity/src/unity.c
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
+          test/test_lock build/vendor/cmock/src/cmock.c:
+          - raw: build/vendor/cmock/src/cmock.c
+            path: build/vendor/cmock/src/cmock.c
+          - raw: build/vendor/cmock/src/cmock.h
+            path: build/vendor/cmock/src/cmock.h
+          - raw: build/vendor/cmock/src/cmock_internals.h
+            path: build/vendor/cmock/src/cmock_internals.h
+          - raw: build/vendor/unity/src/unity.h
+            path: build/vendor/unity/src/unity.h
+          - raw: build/vendor/unity/src/unity_internals.h
+            path: build/vendor/unity/src/unity_internals.h
         markers:
           test/test_lock:
           - raw: test/test_lock.c
@@ -1949,9 +2698,9 @@ current:
             build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h: stand-in
     - task: test:all
       outcome:
-        status: fail
-        stage: Building Objects
-        error: 'build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h:6:15: error: unknown type name ''log_op_t'''
+        status: pass
+        stage:
+        error:
         stages:
           Preparing Build Paths...: []
           Collecting Essential Test Context:
@@ -1982,7 +2731,11 @@ current:
           - Skipping test runner generation for 1 test runner (nothing changed)...
           Determining Artifacts to Be Built...: []
           Building Objects:
-          - Compiling test_lock.c...
+          - Skipping compilation for 7 objects (nothing changed)...
+          Building Test Executables:
+          - Skipping linking for 1 executable (nothing changed)...
+          Executing:
+          - Skipping test execution for 1 test (reusing cached results)...
         tests:
       resolved:
         test/test_lock.c MOCK_PARTIAL_ALL_MODULE(timer): src/timer.h
@@ -2004,14 +2757,7 @@ current:
             - build/vendor/cmock/src
             - build/vendor/ceedling
             mocks: []
-        compile:
-          test/test_lock test/test_lock.c:
-          - build/test/mocks/test/test_lock/_t_
-          - build/test/partials/test/test_lock/_t_
-          - src
-          - build/vendor/unity/src
-          - build/vendor/cmock/src
-          - build/vendor/ceedling
+        compile: {}
         link: {}
       placements:
         mocks:
@@ -2063,8 +2809,7 @@ current:
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.c
         - build/test/preprocess/files/test/test_lock/_t_/src/timer.h
         - build/test/preprocess/files/test/test_lock/_t_/test/test_lock.c
-        objects:
-          test/test_lock test/test_lock.c: build/test/out/test/test_lock/_t_/test/test_lock.o
+        objects: {}
         mock_headers: {}
         isolation: {}
         generated:
@@ -2072,26 +2817,7 @@ current:
           runners: []
       link_set: {}
       entered:
-        dependencies:
-          test/test_lock test/test_lock.c:
-          - raw: test/test_lock.c
-            path: test/test_lock.c
-          - raw: build/vendor/unity/src/unity.h
-            path: build/vendor/unity/src/unity.h
-          - raw: build/vendor/unity/src/unity_internals.h
-            path: build/vendor/unity/src/unity_internals.h
-          - raw: build/vendor/ceedling/ceedling.h
-            path: build/vendor/ceedling/ceedling.h
-          - raw: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-            path: build/test/mocks/test/test_lock/_t_/mock_ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_timer_interface.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_lock_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_impl.h
-          - raw: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
-            path: build/test/partials/test/test_lock/_t_/ceedling_partial_log_types.h
+        dependencies: {}
         markers:
           test/test_lock:
           - raw: test/test_lock.c

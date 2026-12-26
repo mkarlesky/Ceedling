@@ -9,6 +9,7 @@ require 'set'
 require 'ceedling/constants'
 require 'ceedling/exceptions'
 require 'ceedling/filesystem/file_path_utils'
+require 'ceedling/partials/two_forms'
 require 'ceedling/paths/mock_naminator'
 require 'ceedling/test_invoker/compilation_retryinator'
 require 'ceedling/test_invoker/test_invoker_types'
@@ -889,24 +890,44 @@ class TestBuildExecutor
   # that passed left an object holding the real inline functions, so the isolated one is a
   # compile of its own that must pass too. The list resumes only past a failure, so either
   # way isolation is worked out once.
+  #
+  # Each step also tries the second form of the test's generated Partial headers (see
+  # each_form). With headers to isolate, only the isolated compile does.
   def compile_test_file(arg_hash:, testable:)
+    isolated = nil
     attempts = Enumerator.new do |list|
-      list << ORIGINAL_ATTEMPT
+      original, second = each_form( ORIGINAL_ATTEMPT, arg_hash, testable )
+      list << original
       isolated = isolated_headers_attempt( arg_hash: arg_hash, testable: testable )
-      list << isolated if isolated
+      (isolated ? each_form( isolated, arg_hash, testable ) : [second].compact).each { |attempt| list << attempt }
     end
 
     # A failure with the isolated headers is the one left to fix
     result = @compilation_retryinator.compile( arg_hash, attempts, report: :isolated_headers )
-    return result.failure unless result.attempt == ORIGINAL_ATTEMPT
+    discard_second_form_dependencies( isolated || ORIGINAL_ATTEMPT, arg_hash, testable ) if result.failure
+    return result.failure if result.failure
+    return add_isolated_dependencies( result.attempt, arg_hash, testable ) if isolated
 
+    keep_second_form_dependencies( result.attempt, arg_hash )
+    return compile_with_isolated_headers( result.attempt, arg_hash: arg_hash, testable: testable )
+  end
+
+  # Compiles a test file again where the `compiled` attempt reached headers to isolate. Its form
+  # of the generated headers is the first to try. Returns the failure that stands, or nil.
+  def compile_with_isolated_headers(compiled, arg_hash:, testable:)
     isolated = isolated_headers_attempt( arg_hash: arg_hash, testable: testable )
     return nil if isolated.nil?
 
-    return @compilation_retryinator.compile( arg_hash, [isolated] ).failure
+    forms = each_form( isolated, arg_hash, testable )
+    forms.shift if Partials::TwoForms.second?( compiled )
+
+    result = @compilation_retryinator.compile( arg_hash, forms )
+    add_isolated_dependencies( result.attempt, arg_hash, testable ) if result.attempt
+    discard_second_form_dependencies( isolated, arg_hash, testable ) if result.failure
+    return result.failure
   end
 
-  # Compiles any other source of a test, once. Returns its failure, or nil. Its search paths are
+  # Compiles any other source of a test. Returns its failure, or nil. Its search paths are
   # already whatever the test file's own compile settled on (see stage_build_objects's
   # two-pass split).
   def compile_test_source(arg_hash:, testable:)
@@ -916,11 +937,59 @@ class TestBuildExecutor
       if shadowed_header
         compile_isolated_source( arg_hash: arg_hash, testable: testable, header: shadowed_header )
       else
-        @compilation_retryinator.compile( arg_hash, [ORIGINAL_ATTEMPT] ).failure
+        compile_each_form( ORIGINAL_ATTEMPT, arg_hash, testable )
       end
 
     register_written_dependencies( testable, arg_hash[:dependencies] )
     return failure
+  end
+
+  # Compiles by `attempt` in each form, up to the first that works. Returns the failure that
+  # stands, or nil.
+  def compile_each_form(attempt, arg_hash, testable)
+    result = @compilation_retryinator.compile( arg_hash, each_form( attempt, arg_hash, testable ) )
+    keep_second_form_dependencies( result.attempt, arg_hash ) if result.attempt
+    discard_second_form_dependencies( attempt, arg_hash, testable ) if result.failure
+
+    return result.failure
+  end
+
+  # `attempt`, and in a test with Partials, the same with the second form of their headers (see
+  # Partials::TwoForms). Any C file of such a test may read them, through whatever it includes.
+  def each_form(attempt, arg_hash, testable)
+    return [attempt] if testable.partials.configs.empty?
+
+    return Partials::TwoForms.attempts( attempt, arg_hash )
+  end
+
+  # The .d file a second form wrote becomes the object's own once that form compiles
+  def keep_second_form_dependencies(attempt, arg_hash)
+    return unless Partials::TwoForms.second?( attempt )
+
+    written = attempt.changes[:dependencies]
+    @file_wrapper.rename( written, arg_hash[:dependencies] ) if @file_wrapper.exist_with_retry?( written )
+  end
+
+  # Removes the .d file that `attempt`'s second form wrote before it failed. Only the first
+  # form's is left, beside the failure that stands.
+  def discard_second_form_dependencies(attempt, arg_hash, testable)
+    _, second = each_form( attempt, arg_hash, testable )
+    @file_wrapper.rm_f( second.changes[:dependencies] ) if second
+  end
+
+  # Adds what a second form read of isolated headers to the original attempt's .d file, which
+  # stays the lasting record (see isolated_headers_attempt). It may name headers the first form
+  # never reached. Returns nil, as nothing failed.
+  def add_isolated_dependencies(attempt, arg_hash, testable)
+    return nil unless Partials::TwoForms.second?( attempt )
+
+    written, lasting = attempt.changes[:dependencies], arg_hash[:dependencies]
+    return nil unless @file_wrapper.exist_with_retry?( written )
+
+    restore_isolated_dependencies( testable, written )
+    @file_wrapper.write( lasting, @file_wrapper.read_binary( lasting ) + @file_wrapper.read_binary( written ), 'wb' )
+    @dependinator.register_gcc_deps_file( lasting )
+    return nil
   end
 
   # Registers the .d file a compile just wrote, if it wrote one.
@@ -993,7 +1062,7 @@ class TestBuildExecutor
             search_paths:   arg_hash[:search_paths] + [File.dirname( source )]
           }
         )
-        @compilation_retryinator.compile( arg_hash, [attempt] ).failure
+        compile_each_form( attempt, arg_hash, testable )
       ensure
         @quote_include_isolator.restore_dependencies( isolation, arg_hash[:dependencies] )
       end

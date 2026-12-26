@@ -962,6 +962,173 @@ describe TestBuildExecutor do
 
     # The isolation directory takes a new name every build. A later object's staleness
     # weighs the isolated originals in its place, so an unchanged rebuild compiles nothing.
+    # Only the compiler can say whether a file reads its generated Partial headers' first form
+    context "in a test with Partials" do
+      before(:each) do
+        allow(@configurator).to receive(:test_build_use_assembly).and_return( false )
+        allow(@file_wrapper).to receive(:extname).and_return( '.c' )
+        allow(@file_wrapper).to receive(:exist_with_retry?).and_return( true )
+        allow(@file_wrapper).to receive(:rename)
+        allow(@file_wrapper).to receive(:rm_f)
+        @testable                  = @state.testables[:a_test]
+        @testable.filepath         = 'test/a_test.c'
+        @testable.compile_defines  = ['TEST']
+        @testable.partials.configs = { 'foo' => double( "Config" ) }
+        @saved_exit_code           = $exit_code
+        $exit_code                 = nil
+      end
+
+      after(:each) { $exit_code = @saved_exit_code }
+
+      def failure(output)
+        return ShellException.new( shell_result: { output: output, exit_code: 1 }, name: 'compiler' )
+      end
+
+      # Compiles `source` against a scripted compiler, whose outcomes are nil for a pass or a
+      # failure. Returns a letter for each compile's form with its .d file, and the failure raised.
+      def compile(source, *outcomes)
+        compiles = []
+        allow(@generator).to receive(:generate_object_file_c) do |**args|
+          compiles << [args[:defines] == ['TEST'] ? :first : :second, args[:dependencies].delete_prefix( 'build/' )]
+          expect( args[:defines] - ['TEST', Partials::TwoForms::MACRO] ).to be_empty
+          outcome = outcomes.fetch( compiles.length - 1 )
+          raise outcome if outcome
+        end
+
+        @executor.send( :compile_test_component, context: :test, test: :a_test, source: source, object: 'build/foo.o', state: @state )
+        return compiles, nil
+      rescue ShellException => e
+        return compiles, e
+      end
+
+      %w[test/a_test.c build/partials/ceedling_partial_foo_impl.c].each do |source|
+        context "for #{source}" do
+          it "compiles once where the first form works" do
+            expect( compile( source, nil ) ).to eq( [[[:first, 'deps']], nil] )
+            expect( @file_wrapper ).not_to have_received( :rename )
+          end
+
+          it "compiles with the second form where the first fails, and passes" do
+            expect( compile( source, failure( 'first' ), nil ) ).to eq( [[[:first, 'deps'], [:second, 'deps.second_form']], nil] )
+            expect( $exit_code ).to be_nil
+            expect( @build_step_doctor ).not_to have_received( :diagnose )
+          end
+
+          # The second form may read headers the first never reached, and a change to one must rebuild
+          it "takes the second form's .d file for the object's own before it registers it" do
+            steps = []
+            allow(@file_wrapper).to receive(:rename) { |from, to| steps << [from, to] }
+            allow(@dependinator).to receive(:register_gcc_deps_file) { |path| steps << path }
+            allow(@dependinator).to receive(:mark_fresh) { steps << :fresh }
+
+            compile( source, failure( 'first' ), nil )
+
+            expect( steps.last( 3 ) ).to eq( [%w[build/deps.second_form build/deps], 'build/deps', :fresh] )
+          end
+
+          it "leaves the .d file as it is where the second form wrote none" do
+            allow(@file_wrapper).to receive(:exist_with_retry?).with( 'build/deps.second_form' ).and_return( false )
+
+            compile( source, failure( 'first' ), nil )
+
+            expect( @file_wrapper ).not_to have_received( :rename )
+          end
+
+          # An ordinary mistake fails both, and the first form's message is the one that explains it
+          it "reports the first form's failure where both fail, and leaves only its .d file" do
+            first = failure( 'first' )
+
+            expect( compile( source, first, failure( 'second' ) ).last ).to equal( first )
+            expect( $exit_code ).to eq( 1 )
+            expect( @file_wrapper ).not_to have_received( :rename )
+            expect( @file_wrapper ).to have_received( :rm_f ).with( 'build/deps.second_form' ).once
+            expect( @build_step_doctor ).to have_received( :diagnose ).with(
+              hash_including( output: 'first', inputs: hash_including( defines: ['TEST'], dependencies: 'build/deps' ) )
+            ).once
+          end
+
+          it "compiles once in a test without Partials" do
+            @testable.partials.configs = {}
+            first = failure( 'first' )
+
+            expect( compile( source, first ) ).to eq( [[[:first, 'deps']], first] )
+          end
+        end
+      end
+
+      # A source beside a header mocked with inline shadowing compiles from a copy
+      it "compiles an isolated copy in both forms, and restores the .d file that stands" do
+        allow(@executor).to receive(:inline_mocked_sibling_header).and_return( 'src/gpio.h' )
+        isolation = isolation_in( 'copies' )
+        allow(isolation).to receive(:copy_of).and_return( 'copies/other.c' )
+        allow(@quote_include_isolator).to receive(:within) { |**, &block| block.call( isolation ) }
+        @testable.paths = { build: 'build' }
+
+        expect(@file_wrapper).to receive(:rename).with( 'build/deps.second_form', 'build/deps' ).ordered
+        expect(@quote_include_isolator).to receive(:restore_dependencies).with( isolation, 'build/deps' ).ordered
+
+        expect( compile( 'src/other.c', failure( 'first' ), nil ) ).to eq( [[[:first, 'deps'], [:second, 'deps.second_form']], nil] )
+      end
+
+      context "with real headers to isolate" do
+        before(:each) do
+          @isolation = isolation_in( 'copies' )
+          allow(@executor).to receive(:isolate_sibling_headers).and_return( { search_paths: ['copies'], isolation: @isolation } )
+          allow(@quote_include_isolator).to receive(:restore_dependencies)
+          allow(@file_wrapper).to receive(:read_binary).with( 'build/deps' ).and_return( "a.o: real.h\n" )
+          allow(@file_wrapper).to receive(:read_binary).with( 'build/deps.isolated_retry.second_form' ).and_return( "a.o: other.h\n" )
+          allow(@file_wrapper).to receive(:write)
+        end
+
+        let(:isolated) { [[:first, 'deps.isolated_retry'], [:second, 'deps.isolated_retry.second_form']] }
+
+        it "tries only the isolated headers in both forms after a first compile that failed" do
+          expect( compile( 'test/a_test.c', failure( 'first' ), failure( 'isolated' ), nil ) ).to eq( [[[:first, 'deps'], *isolated], nil] )
+        end
+
+        it "tries the isolated headers in both forms after a first compile that passed" do
+          expect( compile( 'test/a_test.c', nil, failure( 'isolated' ), nil ) ).to eq( [[[:first, 'deps'], *isolated], nil] )
+          expect( $exit_code ).to be_nil
+        end
+
+        it "reports the first form's failure with the isolated headers where both fail" do
+          shown = failure( 'isolated' )
+
+          expect( compile( 'test/a_test.c', failure( 'first' ), shown, failure( 'second' ) ).last ).to equal( shown )
+          expect( compile( 'test/a_test.c', nil, shown, failure( 'second' ) ).last ).to equal( shown )
+          expect( @file_wrapper ).to have_received( :rm_f ).with( 'build/deps.isolated_retry.second_form' ).twice
+        end
+
+        # The first form's .d file names the real headers, and is what finds the isolation again
+        it "adds what the second form read to the .d file that names the real headers" do
+          compile( 'test/a_test.c', nil, failure( 'isolated' ), nil )
+
+          expect( @quote_include_isolator ).to have_received( :restore_dependencies ).with( @isolation, 'build/deps.isolated_retry.second_form' )
+          expect( @file_wrapper ).to have_received( :write ).with( 'build/deps', "a.o: real.h\na.o: other.h\n", 'wb' )
+          expect( @file_wrapper ).not_to have_received( :rename )
+        end
+
+        it "adds nothing where the isolated headers compile in their first form" do
+          compile( 'test/a_test.c', nil, nil )
+
+          expect( @file_wrapper ).not_to have_received( :write )
+        end
+      end
+
+      # Only the second form's own .d file can show that it reached a header to isolate
+      it "isolates what only the second form reached, and compiles that in the second form alone" do
+        answers = [nil, { search_paths: ['copies'], isolation: isolation_in( 'copies' ) }]
+        allow(@executor).to receive(:isolate_sibling_headers) { answers.shift }
+        allow(@quote_include_isolator).to receive(:restore_dependencies)
+        allow(@file_wrapper).to receive(:read_binary).and_return( '' )
+        allow(@file_wrapper).to receive(:write)
+
+        expect( compile( 'test/a_test.c', failure( 'first' ), nil, nil ) ).to eq(
+          [[[:first, 'deps'], [:second, 'deps.second_form'], [:second, 'deps.isolated_retry.second_form']], nil]
+        )
+      end
+    end
+
     context "an object compiled after its test's header isolation" do
       let(:isolation) do
         QuoteIncludeIsolator::Isolation.new(

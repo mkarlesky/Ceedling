@@ -43,12 +43,3 @@ project:
 steps:
   - build: test:all
   - build: test:all
-target:
-  all:
-    - outcome:
-        status: pass
-    - outcome:
-        status: pass
-        stages:
-          Building Objects:
-            - Skipping compilation for 6 objects (nothing changed)...
