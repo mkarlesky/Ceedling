@@ -1,0 +1,13 @@
+diff --git a/lib/ceedling/paths/collectinator.rb b/lib/ceedling/paths/collectinator.rb
+index 420c1f25..b61e52f1 100644
+--- a/lib/ceedling/paths/collectinator.rb
++++ b/lib/ceedling/paths/collectinator.rb
+@@ -204,7 +204,7 @@ class Collectinator
+     return set if @edits.empty?
+ 
+     return set.merge( @edits.select { |key, _| set.key?( key ) }.to_h do |key, edits|
+-      list = edits.reduce( set[key].to_a ) { |files, edit| edit.is_a?( Proc ) ? edit.call( PathList.new( files ) ).to_a : again( files, *edit ) }
++      list = edits.last( 1 ).reduce( set[key].to_a ) { |files, edit| edit.is_a?( Proc ) ? edit.call( PathList.new( files ) ).to_a : again( files, *edit ) }
+       [key, PathList.new( list )]
+     end )
+   end

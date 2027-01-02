@@ -1,0 +1,4 @@
+-I spec/support
+-I spec/support/system
+-I spec/support/integration
+-r p1_shim

@@ -1,0 +1,13 @@
+diff --git a/lib/ceedling/paths/path_ref.rb b/lib/ceedling/paths/path_ref.rb
+index b3b2c723..be62d32f 100644
+--- a/lib/ceedling/paths/path_ref.rb
++++ b/lib/ceedling/paths/path_ref.rb
+@@ -82,7 +82,7 @@ class PathRef
+       text = ProjectPaths.standardize( text )
+       name = text[%r{\A~[^/]+}] or return text
+       dir  = File.join( ProjectPaths.working_dir, name )
+-      home = File.directory?( dir ) ? nil : begin File.expand_path( name ) rescue ::ArgumentError end
++      home = File.directory?( dir ) ? nil : begin; File.expand_path( name ); rescue ::ArgumentError; nil; end
+       return (home || dir) + text.delete_prefix( name )
+     end
+ 

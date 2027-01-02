@@ -1,0 +1,17 @@
+# Run with TMPDIR on a disk that takes `Uart.h` for `uart.h`. Here: lowntfs-3g with ignore_case, which lists names in lower case
+require_relative 'common'
+K8 = /SEEN|EXCEPTION|ERROR|WARNING|error:|Compiling|Linking|Running |PASS|FAIL|capital/
+U = { 'src/uart.h' => "int uart(void);\n", 'src/uart.c' => "#include \"uart.h\"\nint uart(void){return 1;}\n" }
+T = ->(inc, body = 'uart()', more = '') { "#include \"unity.h\"\n#{inc.map { |i| "#include \"#{i}\"\n" }.join}#{more}\nvoid setUp(void){}\nvoid tearDown(void){}\nvoid test_u(void){TEST_ASSERT_EQUAL_INT(1,#{body});}\n" }
+H.add 'RES-047: #include "Uart.h" for uart.h', files: U.merge( 'test/test_u.c' => T.( ['Uart.h'] ) ), tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'the same with the preprocessor', files: U.merge( 'test/test_u.c' => T.( ['Uart.h'] ) ), config: { project: { use_test_preprocessor: :all } }, tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'RES-048: test:UART for test_UART.c, whose source is uart.c', files: U.merge( 'test/test_uart.c' => T.( ['uart.h'] ) ), tasks: [%w[test:UART], %w[test:all]], keep: K8
+H.add 'TEST_SOURCE_FILE("UART.c")', files: U.merge( 'test/test_u.c' => T.( ['uart.h'], 'uart()', "TEST_SOURCE_FILE(\"UART.c\")\n" ) ), tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'TEST_SOURCE_FILE("SRC/Uart.c")', files: U.merge( 'test/test_u.c' => T.( ['unity_internals.h'], 'uart()', "TEST_SOURCE_FILE(\"SRC/Uart.c\")\nint uart(void);\n" ) ), tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'PART-035: a Partial named Uart', files: U.merge( 'test/test_u.c' => "#include \"unity.h\"\n#include \"ceedling.h\"\n#include TEST_PARTIAL_PUBLIC_MODULE(Uart)\nvoid setUp(void){}\nvoid tearDown(void){}\nvoid test_u(void){TEST_ASSERT_EQUAL_INT(1,uart());}\n" ), config: { project: { use_partials: true } }, tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'RES-020: mock_Uart.h for uart.h', files: U.merge( 'test/test_u.c' => T.( ['mock_Uart.h'], '1', '' ) ), config: { project: { use_mocks: true } }, tasks: [%w[test:all]], keep: K8
+H.add 'mock_uart.h and a source that includes "UART.h"', files: U.merge( 'src/b.h' => "int b(void);\n", 'src/b.c' => "#include \"b.h\"\n#include \"UART.h\"\nint b(void){return uart();}\n", 'test/test_u.c' => T.( ['mock_uart.h', 'b.h'], 'b()' ).sub( '{TEST_ASSERT', '{uart_ExpectAndReturn(1);TEST_ASSERT' ) ), config: { project: { use_mocks: true } }, tasks: [%w[test:all]], runs: 2, keep: K8
+H.add 'src/** beside SRC/**', files: U.merge( 'test/test_u.c' => T.( ['uart.h'] ) ), config: { paths: { source: ['src/**', 'SRC/**'], include: ['src', 'SRC'] } }, tasks: [%w[test:all files:source paths:include]], keep: /SEEN|EXCEPTION|ERROR|WARNING|PASS|•|count/
+H.add '-:SRC/uart.c', files: U.merge( 'src/main.c' => "int main(void){return 0;}\n", 'test/test_z.c' => T.( [], '1' ) ), config: { files: { source: ['-:SRC/Uart.c'] } }, tasks: [%w[files:source]], keep: /EXCEPTION|ERROR|WARNING|•|count/
+H.add 'two mixins that differ in case', files: U.merge( 'test/test_u.c' => T.( ['uart.h'] ), 'mix/dev.yml' => "---\n:project:\n  :build_root: bdev\n", 'mix/strict.yml' => "---\n:project:\n  :build_root: bstrict\n" ), config: { mixins: { enabled: %w[mix/dev.yml mix/strict.yml mix/Dev.yml] } }, tasks: [%w[test:all], ['sh', 'ls -d b*']], keep: /SEEN|EXCEPTION|ERROR/
+H.add 'an edit to uart.h, which the test includes as "Uart.h"', files: U.merge( 'src/uart.h' => "#define ONE 1\nint uart(void);\n", 'test/test_u.c' => T.( ['Uart.h'], 'ONE' ) ), tasks: [%w[test:all], ['sh', "printf '#define ONE 2\\nint uart(void);\\n' > src/uart.h"], %w[test:all]], keep: K8

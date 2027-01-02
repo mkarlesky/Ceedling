@@ -1,0 +1,11 @@
+--- a/lib/ceedling/config/configurator.rb
++++ b/lib/ceedling/config/configurator.rb
+@@ -79,7 +79,7 @@
+   end
+ 
+   def replace_flattened_config(config)
+-    @project_config_hash.merge!(config)
++    @project_config_hash.merge!( config.reject { |key, _| @project_config_hash[key].is_a?( CollectedList ) } )
+     @configurator_setup.build_constants_and_accessors(@project_config_hash, self)
+   end
+ 

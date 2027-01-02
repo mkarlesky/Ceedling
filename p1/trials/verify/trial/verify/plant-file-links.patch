@@ -1,0 +1,13 @@
+diff --git a/lib/ceedling/paths/path_ref.rb b/lib/ceedling/paths/path_ref.rb
+index b3b2c723..db5d7df4 100644
+--- a/lib/ceedling/paths/path_ref.rb
++++ b/lib/ceedling/paths/path_ref.rb
+@@ -48,7 +48,7 @@ class PathRef
+     attr_reader :stats
+ 
+     def mode
+-      return @mode ||= (ENV['PATHREF_KEY'] || 'file').to_sym
++      return @mode ||= (ENV['PATHREF_KEY'] || 'real').to_sym
+     end
+     attr_writer :mode
+ 

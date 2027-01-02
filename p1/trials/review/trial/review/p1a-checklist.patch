@@ -1,0 +1,152 @@
+--- a/lib/ceedling/config/build_root_policy.rb
++++ b/lib/ceedling/config/build_root_policy.rb
+@@ -26,7 +26,7 @@
+   # so no symlinked spelling of the project gets by.
+   def self.problem(root)
+     return 'names no directory' if root.strip.empty?
+-    return 'is the project directory or holds it' if Matchinator.contains?( ProjectPaths.canonical( root ), ProjectPaths.working_dir )
++    return 'is the project directory or holds it' if Matchinator.contains?( ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) ), ProjectPaths.working_dir )
+ 
+     return nil
+   end
+@@ -39,7 +39,7 @@
+   # Each :paths and :files entry that adds to a build from within `root`, as
+   # [section, key, entry]
+   def self.entries_within(root, config)
+-    real = ProjectPaths.canonical( root )
++    real = ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) )
+     return additive_entries( config ).select { |_, _, entry| Matchinator.contains?( real, ProjectPaths.canonical( FilePathUtils.no_decorators( entry ) ) ) }
+   end
+ 
+--- a/lib/ceedling/filesystem/file_path_collection_utils.rb
++++ b/lib/ceedling/filesystem/file_path_collection_utils.rb
+@@ -14,6 +14,7 @@
+ require 'ceedling/filesystem/path_spellings'
+ require 'ceedling/filesystem/path_exclusions'
+ require 'ceedling/paths/path_list'
++require 'ceedling/paths/path_ref'
+ 
+ 
+ class FilePathCollectionUtils
+@@ -61,12 +62,12 @@
+     return [] if entries.nil?
+ 
+     roots = entries.select { |entry| FilePathUtils.add_path?( entry ) }.flat_map { |entry| entry_roots( entry ) }
+-    return roots.map { |root| ProjectPaths.canonical( root ) }.uniq
++    return roots.map { |root| ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) ) }.uniq
+   end
+ 
+   # A path relative to the working directory, or absolute when it has no relative form
+   def shortest_path_from_working(path)
+-    return ProjectPaths.relative( ProjectPaths.absolute( path ) )
++    return ProjectPaths.relative( PathRef.absolute( path ) )
+   end
+ 
+   private
+@@ -85,7 +86,7 @@
+ 
+   # Records `dir`, the first spelling of its real place kept, nearer if these bases are
+   def name_directory(named, dir, bases)
+-    both  = [dir, ProjectPaths.real_absolute( dir )]
++    both  = [dir, PathRef.real( PathRef.absolute( dir ) )]
+     found = (named[PathSpellings.key( both.last )] ||= Named.new( dir, both, Float::INFINITY ))
+     found.distance = [found.distance, PathSpellings.nearer( both, bases )].min
+   end
+@@ -96,7 +97,7 @@
+     real  = {}
+     minus = Set.new( files_of( subtractive ).map { |path| real_key( path, real ) } )
+     added = added_files( additive, excluded, real )
+-    return (list.map { |path| ProjectPaths.absolute( path ) } + added).uniq { |path| real_key( path, real ) }.reject { |path| minus.include?( real_key( path, real ) ) }
++    return (list.map { |path| PathRef.absolute( path ) } + added).uniq { |path| real_key( path, real ) }.reject { |path| minus.include?( real_key( path, real ) ) }
+   end
+ 
+   # The files additive revisions name that `excluded` keeps, each judged by its distance
+@@ -128,7 +129,7 @@
+     dirs = listed_directories( path )
+     dirs = with_parents( dirs, path ) if path.end_with?( '/**', '/*' )
+ 
+-    return PathSpellings.through_real( dirs.map { |dir| ProjectPaths.absolute( dir ) }, ProjectPaths.absolute( FilePathUtils.no_decorators( path ) ) )
++    return PathSpellings.through_real( dirs.map { |dir| PathRef.absolute( dir ) }, PathRef.absolute( FilePathUtils.no_decorators( path ) ) )
+   end
+ 
+   # A bracket in `path` is part of a name, which FilePathUtils.subdirectory_glob escapes
+@@ -140,7 +141,7 @@
+   # Ceedling's recursive glob convention includes the directory above each match, unlike
+   # Ruby's, and the base directory itself when nothing below it matches
+   def with_parents(dirs, path)
+-    parents = dirs.map { |dir| File.join( dir, '..' ) }
++    parents = dirs.map { |dir| File.dirname( dir ) }
+     parents << FilePathUtils.no_decorators( path ) if dirs.empty?
+     return parents + dirs
+   end
+@@ -159,8 +160,8 @@
+     path  = ProjectPaths.standardize( FilePathUtils.no_aggregation_decorators( revision ) )
+     files = @file_wrapper.directory_listing( FilePathUtils.escape_glob_brackets( path ) ).reject { |entry| @file_wrapper.directory?( entry ) }
+ 
+-    base  = ProjectPaths.absolute( FilePathUtils.no_decorators( path ) )
+-    return PathSpellings.through_real( files.map { |file| ProjectPaths.absolute( file ) }, base, file: !File.directory?( base ) )
++    base  = PathRef.absolute( FilePathUtils.no_decorators( path ) )
++    return PathSpellings.through_real( files.map { |file| PathRef.absolute( file ) }, base, file: !File.directory?( base ) )
+   end
+ 
+   # A file compared through its directory as it really is, keeping its own name. Each
+@@ -171,7 +172,7 @@
+ 
+   def real_spelling(file, real)
+     dir = File.dirname( file )
+-    return File.join( (real[dir] ||= ProjectPaths.real_absolute( dir )), File.basename( file ) )
++    return File.join( (real[dir] ||= PathRef.real( PathRef.absolute( dir ) )), File.basename( file ) )
+   end
+ 
+ end
+--- a/lib/ceedling/filesystem/path_spellings.rb
++++ b/lib/ceedling/filesystem/path_spellings.rb
+@@ -20,7 +20,7 @@
+ 
+   # Both spellings of each of `paths`, as compared, so either reaches it
+   def self.of(paths)
+-    return Set.new( paths.flat_map { |path| [ProjectPaths.absolute( path ), ProjectPaths.real_absolute( path )] }.map { |path| key( path ) } )
++    return Set.new( paths.flat_map { |path| PathRef.absolute( path ).then { |absolute| [absolute, PathRef.real( absolute )] } }.map { |path| key( path ) } )
+   end
+ 
+   # How many directories above a place, by any of `spellings` of it, the nearest one in
+@@ -34,7 +34,7 @@
+   # `paths`, found below `base`, respelled below the base's real path
+   # A file that is a link keeps its own name, since the entry names the link
+   def self.through_real(paths, base, file: false)
+-    real = file ? PathRef.place( base ) : ProjectPaths.real_absolute( base )
++    real = file ? PathRef.place( base ) : PathRef.real( base )
+     return paths if base == real
+ 
+     return paths.map { |path| ProjectPaths.same?( path, base ) || ProjectPaths.starts_with?( path, "#{base}/" ) ? real + path[base.length..] : path }
+--- a/lib/ceedling/release_invoker/release_invoker.rb
++++ b/lib/ceedling/release_invoker/release_invoker.rb
+@@ -36,6 +36,7 @@
+   def setup_and_invoke(files: nil)
+     timestamp_s = SystemWrapper.time_stopwatch_s()
+     @plugin_manager.pre_release_build( timestamp_s )
++    PathRef.reset
+ 
+     @dependinator.open( identifier: :release )
+ 
+--- a/lib/ceedling/test_context_extractor.rb
++++ b/lib/ceedling/test_context_extractor.rb
+@@ -311,7 +311,7 @@
+   def ingest_build_directive_include_paths(filepath, include_paths)
+     return if include_paths.empty?
+ 
+-    include_paths = include_paths.map { |path| ProjectPaths.canonical( path ) }
++    include_paths = include_paths.map { |path| ProjectPaths.relative( PathRef.real( PathRef.absolute( path ) ) ) }
+     key = form_file_key( filepath )
+ 
+     @lock.synchronize do
+--- a/lib/ceedling/test_invoker/test_invoker.rb
++++ b/lib/ceedling/test_invoker/test_invoker.rb
+@@ -43,6 +43,7 @@
+   def setup_and_invoke(tests:, context: TEST_SYM, options: [])
+     timestamp_s = SystemWrapper.time_stopwatch_s()
+     @plugin_manager.pre_test_build( context, timestamp_s )
++    PathRef.reset
+ 
+     # After the hook, so a header it writes is listed, and once per run, so a later run in
+     # the same process lists every search path afresh

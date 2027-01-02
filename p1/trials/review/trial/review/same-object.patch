@@ -1,0 +1,11 @@
+--- a/lib/ceedling/paths/collectinator.rb
++++ b/lib/ceedling/paths/collectinator.rb
+@@ -120,7 +120,7 @@
+   def entries_from(entries) = @entries = entries
+ 
+   # What an accessor gives: the list itself to a task, and its stand-in to an early reader
+-  def published(key, lazy) = point? ? @built[@family].fetch( key ) : lazy
++  def published(_key, lazy) = lazy
+ 
+   def collection(family, key) = build( family ) { list( key ) }
+ 

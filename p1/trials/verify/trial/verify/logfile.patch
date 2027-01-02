@@ -1,0 +1,13 @@
+diff --git a/bin/cli_helper.rb b/bin/cli_helper.rb
+index f1c8c304..8131ad95 100644
+--- a/bin/cli_helper.rb
++++ b/bin/cli_helper.rb
+@@ -251,7 +251,7 @@ class CliHelper
+       return ''
+     end
+ 
+-    filepath = File.expand_path( filepath )
++    filepath = PathRef.of( filepath, source: :launcher ).absolute
+ 
+     dir = File.dirname( filepath )
+ 

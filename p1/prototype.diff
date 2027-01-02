@@ -1,0 +1,3510 @@
+diff --git a/bin/actionator.rb b/bin/actionator.rb
+index 8e3c42ddc..c2b3c438b 100644
+--- a/bin/actionator.rb
++++ b/bin/actionator.rb
+@@ -8,6 +8,7 @@
+ require 'ceedling/constants'
+ require 'ceedling/exceptions'
+ require 'ceedling/paths/matchinator'
++require 'ceedling/paths/path_ref'
+ 
+ # Actionator performs the file operations behind `ceedling new`, `ceedling example`,
+ # `ceedling upgrade`, and the vendoring of Ceedling into a project. It replaces the
+@@ -168,7 +169,7 @@ class Actionator
+     # An absolute source is returned unchanged, which matters because cli_helper
+     # passes absolute paths for gathered documentation and license files while
+     # cli_handler passes paths relative to the Ceedling installation.
+-    src = File.expand_path( source, @source_root )
++    src = PathRef.of( source, source: :launcher, base: @source_root ).absolute
+ 
+     unless @file_wrapper.exist?( src )
+       raise CeedlingException.new(
+@@ -181,7 +182,7 @@ class Actionator
+ 
+ 
+   def resolve_destination(destination)
+-    return File.expand_path( destination, @destination_root )
++    return PathRef.of( destination, source: :launcher, base: @destination_root ).absolute
+   end
+ 
+ 
+diff --git a/bin/app_cfg.rb b/bin/app_cfg.rb
+index b7734c4c9..c1405190a 100644
+--- a/bin/app_cfg.rb
++++ b/bin/app_cfg.rb
+@@ -80,6 +80,7 @@ class CeedlingAppConfig
+ 
+       # Whether `ceedling check` skips looking for tools' executables (no build ever does)
+       :skip_tool_checks => false,
++      :confirm_entries => false,
+ 
+       # Set terminal width (in columns) to a default
+       :terminal_width => 120,
+@@ -143,6 +144,10 @@ class CeedlingAppConfig
+     @app_cfg[:skip_tool_checks] = enable
+   end
+ 
++  def set_confirm_entries(enable)
++    @app_cfg[:confirm_entries] = enable
++  end
++
+   def set_paths(root_path)
+     _root_path = File.expand_path( root_path )
+     lib_base_path = File.join( _root_path, 'lib' )
+diff --git a/bin/cli_handler.rb b/bin/cli_handler.rb
+index c117c9764..f58a4a2a6 100644
+--- a/bin/cli_handler.rb
++++ b/bin/cli_handler.rb
+@@ -369,6 +369,7 @@ class CliHandler
+     app_cfg.set_logging_path( @helper.process_logging_path( config ) )
+     app_cfg.set_log_filepath( '' )
+     app_cfg.set_skip_tool_checks( options[:skip_tool_checks] == true )
++    app_cfg.set_confirm_entries( true )
+ 
+     begin
+       @helper.load_ceedling(
+diff --git a/bin/cli_helper.rb b/bin/cli_helper.rb
+index f1c8c304a..90e443914 100644
+--- a/bin/cli_helper.rb
++++ b/bin/cli_helper.rb
+@@ -12,6 +12,7 @@ require 'ceedling/constants'
+ require 'ceedling/exceptions'
+ require 'ceedling/rake_app/rakefile_component_resolver'
+ require 'ceedling/filesystem/project_paths'
++require 'ceedling/paths/path_ref'
+ require 'ceedling/config/build_root_policy'
+ require 'versionator' # Outside DIY context
+ require 'build_info'
+@@ -251,7 +252,7 @@ class CliHelper
+       return ''
+     end
+ 
+-    filepath = File.expand_path( filepath )
++    filepath = PathRef.of( filepath, source: :launcher ).absolute
+ 
+     dir = File.dirname( filepath )
+ 
+diff --git a/bin/composinator.rb b/bin/composinator.rb
+index dbc780db2..0aab8da25 100644
+--- a/bin/composinator.rb
++++ b/bin/composinator.rb
+@@ -6,6 +6,7 @@
+ # =========================================================================
+ 
+ require 'ceedling/constants'
++require 'ceedling/paths/path_ref'
+ 
+ class Composinator
+ 
+@@ -31,7 +32,7 @@ class Composinator
+     #   user :load_paths → project directory → unity/targets
+     cfg_load_paths += [File.dirname(project_filepath)] + builtin_load_paths
+     # Use absolute path to ensure proper deduplication
+-    cfg_load_paths.uniq! { |path| File.expand_path(path) }
++    cfg_load_paths.uniq! { |path| PathRef.of( path, source: :config ).absolute }
+ 
+     # Parse sigils from each raw --mixin value to tag entries as file-based or inline YAML.
+     # This tagging happens before any validation or lookup so that each type is routed
+@@ -115,8 +116,13 @@ class Composinator
+     # semantics. Record the index of each file value's last occurrence so the
+     # reconstruction below can keep only that one.
+     last_file_index = {}
++    # Two spellings of one file, or a link to it, are one option
++    same_file = lambda do |value|
++      file = file_resolution_map[value]
++      File.exist?( file ) ? PathRef.real( PathRef.absolute( file ) ) : file
++    end
+     tagged_cmdline.each_with_index do |e, idx|
+-      last_file_index[e[:value]] = idx if e[:type] == :file
++      last_file_index[same_file.( e[:value] )] = idx if e[:type] == :file
+     end
+ 
+     # Reconstruct the full cmdline sequence in original left-to-right order,
+@@ -129,7 +135,7 @@ class Composinator
+         # Inline YAML: source label 'command line (inline)' triggers load_string() in mixin()
+         # :_input carries the raw YAML string as the original user value for history traceability
+         arr << {'command line (inline)' => e[:value], :_input => e[:value]}
+-      elsif idx == last_file_index[e[:value]]
++      elsif idx == last_file_index[same_file.( e[:value] )]
+         # File/name: source label 'command line' triggers existing file/builtin dispatch in mixin()
+         # :_input carries the original user-provided value (before load-path resolution) for history
+         arr << {'command line' => file_resolution_map[e[:value]], :_input => e[:value]}
+diff --git a/bin/mixinator.rb b/bin/mixinator.rb
+index 25d45279e..ea5dd4bb3 100644
+--- a/bin/mixinator.rb
++++ b/bin/mixinator.rb
+@@ -88,7 +88,7 @@ class Mixinator
+ 
+     # Remove any duplicate filepaths by comparing the full absolute path
+     # Higher numbered environment variables removed
+-    _vars.uniq! {|entry| File.expand_path( entry.values.first )}
++    _vars.uniq! {|entry| PathRef.real( PathRef.absolute( entry.values.first ) )}
+ 
+     return _vars
+   end
+@@ -133,7 +133,7 @@ class Mixinator
+     # Simple mixin names (no path separators or extension) are compared as-is.
+     dedup.uniq! do |entry|
+       mixin = entry.values.first
+-      @path_validator.filepath?( mixin ) ? File.expand_path( mixin ) : mixin
++      !entry.keys.first.include?( '(inline)' ) && @path_validator.filepath?( mixin ) ? PathRef.real( PathRef.absolute( mixin ) ) : mixin
+     end
+ 
+     # === Pass 2: Re-partition into merge order ===
+diff --git a/bin/path_validator.rb b/bin/path_validator.rb
+index 8415dafa6..5618661e2 100644
+--- a/bin/path_validator.rb
++++ b/bin/path_validator.rb
+@@ -7,6 +7,8 @@
+ 
+ require 'ceedling/filesystem/project_paths'
+ 
++require 'ceedling/paths/path_ref'
++
+ class PathValidator
+ 
+   constructor :file_wrapper, :loginator
+diff --git a/bin/projectinator.rb b/bin/projectinator.rb
+index deec36547..e6f54bb2a 100644
+--- a/bin/projectinator.rb
++++ b/bin/projectinator.rb
+@@ -32,7 +32,7 @@ class Projectinator
+     # Highest priority: command line argument
+     if filepath
+       filepath = @path_validator.standardize_paths( filepath ).first
+-      _filepath = File.expand_path( filepath )
++      _filepath = PathRef.absolute( filepath )
+       config = load_and_log( _filepath, 'from command line argument', silent )
+       config[:history] = { config: [{type: :file, path: filepath, mechanism: :project}] }
+       return _filepath, config
+@@ -40,7 +40,7 @@ class Projectinator
+     # Next priority: environment variable
+     elsif env[PROJECT_FILEPATH_ENV_VAR]
+       filepath = @path_validator.standardize_paths( env[PROJECT_FILEPATH_ENV_VAR] ).first
+-      _filepath = File.expand_path( filepath )
++      _filepath = PathRef.absolute( filepath )
+       config = load_and_log(
+         _filepath,
+         "from environment variable `#{PROJECT_FILEPATH_ENV_VAR}`",
+@@ -68,7 +68,7 @@ class Projectinator
+         end
+ 
+       if filepath
+-        _filepath = File.expand_path( filepath )
++        _filepath = PathRef.absolute( filepath )
+         config = load_and_log( _filepath, "from working directory", silent )
+         config[:history] = { config: [{type: :file, path: filepath, mechanism: :project}] }
+         return _filepath, config
+diff --git a/lib/ceedling/config/build_root_policy.rb b/lib/ceedling/config/build_root_policy.rb
+index 78faad843..8598a4394 100644
+--- a/lib/ceedling/config/build_root_policy.rb
++++ b/lib/ceedling/config/build_root_policy.rb
+@@ -26,7 +26,7 @@ module BuildRootPolicy
+   # so no symlinked spelling of the project gets by.
+   def self.problem(root)
+     return 'names no directory' if root.strip.empty?
+-    return 'is the project directory or holds it' if Matchinator.contains?( ProjectPaths.canonical( root ), ProjectPaths.working_dir )
++    return 'is the project directory or holds it' if Matchinator.contains?( ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) ), ProjectPaths.working_dir )
+ 
+     return nil
+   end
+@@ -39,7 +39,7 @@ module BuildRootPolicy
+   # Each :paths and :files entry that adds to a build from within `root`, as
+   # [section, key, entry]
+   def self.entries_within(root, config)
+-    real = ProjectPaths.canonical( root )
++    real = ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) )
+     return additive_entries( config ).select { |_, _, entry| Matchinator.contains?( real, ProjectPaths.canonical( FilePathUtils.no_decorators( entry ) ) ) }
+   end
+ 
+diff --git a/lib/ceedling/config/configurator.rb b/lib/ceedling/config/configurator.rb
+index 95f5972b3..c876afff9 100644
+--- a/lib/ceedling/config/configurator.rb
++++ b/lib/ceedling/config/configurator.rb
+@@ -16,10 +16,13 @@ require 'deep_merge'
+ class Configurator
+ 
+   attr_reader :project_config_hash, :programmatic_plugins, :rake_plugins
++  # Headers a test build finds by name: the collection, and every TEST_INCLUDE_PATH() directory's
++  attr_writer :searched_headers
++  attr_reader :collectinator
+   attr_accessor :project_logging, :sanity_checks, :include_test_case, :exclude_test_case, :force_test_rerun,
+                 :test_build_tasks, :release_build_tasks
+ 
+-  constructor :configurator_setup, :configurator_builder, :configurator_plugins, :config_walkinator, :yaml_wrapper, :system_wrapper, :loginator, :reportinator, :ruby_expandinator
++  constructor :configurator_setup, :configurator_builder, :configurator_plugins, :config_walkinator, :yaml_wrapper, :system_wrapper, :loginator, :reportinator, :ruby_expandinator, :collectinator
+ 
+   # Validations of the sections everything else depends on. Configuration can reference
+   # environment variables that are evaluated early, so :environment is among them.
+@@ -76,6 +79,8 @@ class Configurator
+   end
+ 
+   def replace_flattened_config(config)
++    # A collection's constant keeps its one object, and the value becomes a change to it
++    config = config.reject { |key, list| @project_config_hash[key].is_a?( CollectedList ) && @collectinator.redefine( key, list ) }
+     @project_config_hash.merge!(config)
+     @configurator_setup.build_constants_and_accessors(@project_config_hash, self)
+   end
+@@ -439,17 +444,19 @@ class Configurator
+     @configurator_setup.vendor_frameworks_and_support_files(
+       ceedling_lib_path, flattened_config, test_build: @test_build_tasks == true, release_build: @release_build_tasks == true
+     )
+-    @configurator_setup.build_project_collections( flattened_config )
++    lazy = @collectinator.configure( flattened_config, config )
++    flattened_config.merge!( lazy )
+ 
+     @project_config_hash = flattened_config.clone
+     @configurator_setup.build_constants_and_accessors( flattened_config, self )
++    lazy.each_key { |key| define_singleton_method( key ) { @collectinator.published( key, @project_config_hash[key] ) } }
+ 
+     # Top-level keys disappear when we flatten, so create global constants & accessors to any specified keys
+     build_section_constants( config, keys )
+   end
+ 
+ 
+-  def redefine_element(elem, value)
++  def redefine_element(elem, value = nil, &filter)
+     elem = elem.to_sym
+ 
+     # Ensure element already exists
+@@ -458,6 +465,9 @@ class Configurator
+       raise CeedlingException.new(error)
+     end
+ 
++    # A collection is built later, so a change to one is done again then
++    return @collectinator.redefine( elem, value, &filter ) if @collectinator.collection?( elem )
++
+     # Update internal hash
+     @project_config_hash[elem] = value
+ 
+@@ -485,6 +495,8 @@ class Configurator
+   end
+ 
+ 
++  def searched_headers = @searched_headers || collection_all_headers
++
+   def insert_rake_plugins(plugins)
+     plugins.each do |hash|
+       progress( "Adding plugin #{hash[:plugin]} to Rake load list" )
+diff --git a/lib/ceedling/config/configurator_builder.rb b/lib/ceedling/config/configurator_builder.rb
+index c1ddd60f0..3d4342b41 100644
+--- a/lib/ceedling/config/configurator_builder.rb
++++ b/lib/ceedling/config/configurator_builder.rb
+@@ -176,7 +176,12 @@ class ConfiguratorBuilder
+   def expand_all_path_globs(in_hash)
+     path_keys = in_hash.keys.select { |key| key.to_s.start_with?( 'paths' ) }
+ 
+-    return path_keys.to_h { |key| [:"collection_#{key}", @file_path_collection_utils.collect_paths( in_hash[key], **build_exclusions( in_hash ) )] }
++    return path_keys.to_h { |key| [:"collection_#{key}", collect_directories( in_hash, in_hash[key] )] }
++  end
++
++  # The directories that exist among those `entries` of the project file name
++  def collect_directories(in_hash, entries)
++    return @file_path_collection_utils.collect_paths( entries, **build_exclusions( in_hash ) ).select { |path| @file_wrapper.directory?( path ) }
+   end
+ 
+ 
+@@ -187,8 +192,8 @@ class ConfiguratorBuilder
+     headers = Array( in_hash[:paths_test] ) + Array( in_hash[:paths_support] ) + include
+ 
+     return {
+-      :collection_mirror_roots_include => @file_path_collection_utils.collect_mirror_roots( include ),
+-      :collection_mirror_roots_headers => @file_path_collection_utils.collect_mirror_roots( headers )
++      :collection_mirror_roots_include => existing_roots( include ),
++      :collection_mirror_roots_headers => existing_roots( headers )
+     }
+   end
+ 
+@@ -196,7 +201,7 @@ class ConfiguratorBuilder
+   # BuildRoots), taken from every :paths section a build's inputs come from
+   def collect_build_roots(in_hash)
+     entries = [:paths_source, :paths_include, :paths_test, :paths_support].flat_map { |key| Array( in_hash[key] ) }
+-    roots   = @file_path_collection_utils.collect_mirror_roots( entries )
++    roots   = existing_roots( entries )
+ 
+     collisions = BuildRoots.collisions( roots )
+     unless collisions.empty?
+@@ -207,6 +212,9 @@ class ConfiguratorBuilder
+     return { :collection_build_roots => roots }
+   end
+ 
++  # A missing directory no longer stops a build, so it must not become a root
++  def existing_roots(entries) = @file_path_collection_utils.collect_mirror_roots( entries ).select { |root| @file_wrapper.directory?( root ) }
++
+   def collect_source_and_include_paths(in_hash)
+     return {
+       :collection_paths_source_and_include =>
+diff --git a/lib/ceedling/config/configurator_paths_validator.rb b/lib/ceedling/config/configurator_paths_validator.rb
+index c152c9734..7a4f04110 100644
+--- a/lib/ceedling/config/configurator_paths_validator.rb
++++ b/lib/ceedling/config/configurator_paths_validator.rb
+@@ -45,6 +45,36 @@ class ConfiguratorPathsValidator
+   end
+ 
+ 
++  # What can be told of each entry without the disk
++  def validate_form(config, section, key)
++    return validate_entries( config, section, key ) { true }
++  end
++
++  # Notes the entries that name nothing as Ceedling loads. Only these can stop a build later.
++  # One that names something now isn't misspelled, and a hook may yet clear its directory.
++  def note_missing(config)
++    @noted = nil
++    check_entries( config ) { false }
++    @noted = @missing
++  end
++
++  # Checks each :paths and :files entry against the disk at the collection point, and logs a
++  # warning of each that names nothing. The block says whether to log a message.
++  def check_entries(config, &wanted)
++    @wanted  = wanted
++    @missing = []
++    [[:paths, :check_paths_entry], [:files, :check_files_entry]].each do |section, check|
++      (config[section] || {}).each do |key, entries|
++        walk = @reportinator.generate_config_walk( [section, key] )
++        entries.each { |entry| send( check, entry, walk, config.dig( :project, :build_root ), key ) }
++      end
++    end
++    @noted &= @missing if @noted
++    return @missing.any?
++  ensure
++    @wanted = nil
++  end
++
+   # A build root of its own, warning of each :paths and :files entry within it (BuildRootPolicy)
+   def validate_build_root(config)
+     root    = config[:project][:build_root].to_s
+@@ -70,6 +100,36 @@ class ConfiguratorPathsValidator
+ 
+   private
+ 
++  ADDS = Hash.new( 'search path' ).merge( test: 'test root', source: 'source root' ).freeze
++
++  def check_paths_entry(entry, walk, build_root, key)
++    path = FilePathUtils.no_aggregation_decorators( entry )
++    return valid_paths_entry?( entry, walk, build_root ) if !FilePathUtils.add_path?( entry ) || (@file_wrapper.exist?( path ) && !@file_wrapper.directory?( path ))
++
++    glob = path.match?( PATTERNS::GLOB )
++    return if glob ? globbed_directories?( path ) || (path.match?( %r{/\*{1,2}\z} ) && @file_wrapper.directory?( FilePathUtils.no_decorators( path ) )) : @file_wrapper.directory?( path )
++
++    warn_missing( "#{walk} entry '#{entry}' #{glob ? 'matches' : 'names'} no directory, so it adds no #{ADDS[key]}.", 'directory' )
++  end
++
++  def check_files_entry(entry, walk, build_root, _key)
++    path = FilePathUtils.no_aggregation_decorators( entry )
++    return valid_files_entry?( entry, walk, build_root ) if !FilePathUtils.add_path?( entry ) || @file_wrapper.exist?( path )
++    return unless @file_wrapper.path_list( FilePathUtils.escape_glob_brackets( path ) ).empty?
++
++    warn_missing( "#{walk} entry '#{entry}' #{path.match?( PATTERNS::GLOB ) ? 'matches' : 'names'} no file, so it adds nothing.", 'file' )
++  end
++
++  def warn_missing(lead, kind)
++    return if @noted && !@noted.include?( lead )
++
++    @missing << lead
++    log_complaint( Reportinator.generate_guidance(
++      lead: lead,
++      options: ["Check the entry's spelling.", "Create the #{kind}, or remove the entry."]
++    ) )
++  end
++
+   # Each entry of one :paths or :files list, usable and passing `check`
+   def validate_entries(config, section, key)
+     list, _ = @config_walkinator.fetch_value( section, key, hash:config )
+@@ -175,6 +235,8 @@ class ConfiguratorPathsValidator
+   end
+ 
+   def log_complaint(message)
++    return if @wanted && !@wanted.call( message )
++
+     @loginator.log( message, Verbosity::COMPLAIN )
+   end
+ 
+diff --git a/lib/ceedling/config/configurator_setup.rb b/lib/ceedling/config/configurator_setup.rb
+index 4ebbf2874..cb08d51d0 100644
+--- a/lib/ceedling/config/configurator_setup.rb
++++ b/lib/ceedling/config/configurator_setup.rb
+@@ -386,9 +386,9 @@ class ConfiguratorSetup
+   end
+ 
+   # Each entry of :paths or :files must exist and yield what its section expects
+-  def validate_path_section(config, section, entries_validation)
++  def validate_path_section(config, section, _entries_validation)
+     return config[section].keys.sort.map do |key|
+-      @configurator_paths_validator.validate_path_list( config, section, key ) & @configurator_paths_validator.public_send( entries_validation, config, key )
++      @configurator_paths_validator.validate_form( config, section, key )
+     end.all?
+   end
+ 
+diff --git a/lib/ceedling/constants.rb b/lib/ceedling/constants.rb
+index 65ec39807..a558e970e 100644
+--- a/lib/ceedling/constants.rb
++++ b/lib/ceedling/constants.rb
+@@ -117,8 +117,10 @@ class PATTERNS
+   USER_INCLUDE_DIRECTIVE_FILENAME = /^\s*#\s*include\s+\"\s*([\/\w\.\-]+)\s*\"/
+   SYSTEM_INCLUDE_DIRECTIVE_FILENAME = /^\s*#\s*include\s+<\s*([\/\w\.\-]+)\s*>/
+ 
+-  TEST_SOURCE_FILE  = /TEST_SOURCE_FILE\s*\(\s*\"\s*([^"]+)\s*\"\s*\)/
+-  TEST_INCLUDE_PATH = /TEST_INCLUDE_PATH\s*\(\s*\"\s*([^"]+)\s*\"\s*\)/
++  # The whole C string, so an escaped quote within one doesn't end it. Text that ends in a
++  # backslash is no C string, and the compiler says so.
++  TEST_SOURCE_FILE  = /TEST_SOURCE_FILE\s*\(\s*\"\s*((?:\\.|[^"\\\n])+|[^"\n]+)\"\s*\)/
++  TEST_INCLUDE_PATH = /TEST_INCLUDE_PATH\s*\(\s*\"\s*((?:\\.|[^"\\\n])+|[^"\n]+)\"\s*\)/
+ 
+   # Unity's TEST_CASE()/TEST_RANGE()/TEST_MATRIX() are positional marker macros.
+   # Unity's runner generator only honors one when it sits (whitespace only in between) 
+diff --git a/lib/ceedling/dependencies/dependency_path_normalizer.rb b/lib/ceedling/dependencies/dependency_path_normalizer.rb
+index c8a887856..e2695c98f 100644
+--- a/lib/ceedling/dependencies/dependency_path_normalizer.rb
++++ b/lib/ceedling/dependencies/dependency_path_normalizer.rb
+@@ -5,6 +5,8 @@
+ #   SPDX-License-Identifier: MIT
+ # =========================================================================
+ 
++require 'ceedling/paths/path_ref'
++
+ # Canonicalizes a path into the identity DependencyTracker uses as a cache key.
+ #
+ # Path *equality* is platform-dependent: Linux is case-sensitive (`Foo.c` and
+@@ -35,15 +37,22 @@ class DependencyPathNormalizer
+ 
+   def setup()
+     @directory_listing_cache = {}
++    # Each directory by its text, in the letter case of the disk. Its listing is kept, so this
++    # answer can't change either, and most paths share a few directories.
++    @cased_directories = {}
++    # Each path found on the disk, by its text. Every test names the same framework files.
++    @cased_paths = {}
+   end
+ 
+   # Returns the canonical cache-key form of `path`: expanded to an absolute
+   # path and, if it exists, resolved to its real on-disk casing.
+   def normalize(path)
+     expanded = @file_wrapper.get_expanded_path( path )
++    known = @cased_paths[expanded]
++    return known unless known.nil?
+     return expanded unless @file_wrapper.exist?( expanded )
+ 
+-    real_case_path( expanded )
++    return @cased_paths[expanded] = real_case_path( expanded )
+   end
+ 
+   ### Private ###
+@@ -56,7 +65,7 @@ class DependencyPathNormalizer
+     # Reached the filesystem root -- `dirname` of the root is itself.
+     return path if dir == path
+ 
+-    parent = real_case_path( dir )
++    parent = (@cased_directories[dir] ||= real_case_path( dir ))
+     entries = directory_listing( parent )
+ 
+     # Prefer an exact-case match over a merely case-insensitive one: on a
+@@ -64,16 +73,16 @@ class DependencyPathNormalizer
+     # coexist (e.g. `Foo.c` and `foo.c` as two different files), the exact
+     # match is unambiguously the right one -- falling back to a case-
+     # insensitive match is only correct when no exact match exists at all.
+-    on_disk_entry = entries.find { |entry| entry == base } || entries.find { |entry| entry.casecmp?( base ) }
++    on_disk_entry = entries.include?( base ) ? base : entries.find { |entry| entry.casecmp?( base ) && File.identical?( File.join( parent, entry ), path ) }
+ 
+     on_disk_entry ? File.join( parent, on_disk_entry ) : path
+   end
+ 
+   def directory_listing(dir)
+     @directory_listing_cache[dir] ||= begin
+-      @file_wrapper.directory_listing( File.join( dir, '*' ) ).map { |entry| @file_wrapper.basename( entry ) }
++      @file_wrapper.directory_listing( File.join( dir, '*' ) ).to_set { |entry| @file_wrapper.basename( entry ) }
+     rescue StandardError
+-      []
++      Set.new
+     end
+   end
+ 
+diff --git a/lib/ceedling/dependencies/gcc_dependency_parser.rb b/lib/ceedling/dependencies/gcc_dependency_parser.rb
+index bed4b049b..1647dbeec 100644
+--- a/lib/ceedling/dependencies/gcc_dependency_parser.rb
++++ b/lib/ceedling/dependencies/gcc_dependency_parser.rb
+@@ -5,6 +5,8 @@
+ #   SPDX-License-Identifier: MIT
+ # =========================================================================
+ 
++require 'ceedling/paths/path_ref'
++
+ # Parses gcc's `-M`/`-MM`/`-MMD` Makefile-dialect dependency output into a plain
+ # `{ target => [dep, dep, ...] }` mapping. Pure string processing -- no filesystem
+ # access, so it works identically whether the content came from a real `.d` file
+@@ -44,15 +46,18 @@ class GccDependencyParser
+     targets = {}
+     return targets if content.nil?
+ 
+-    join_line_continuations( content ).each_line do |line|
+-      line = line.strip
++    # Every target repeats the same headers, so each name is read once
++    names = Hash.new { |known, token| known[token] = unescape( token ) }
++
++    join_line_continuations( content.b ).each_line do |line|
++      line = line.chomp.lstrip
+       next if line.empty?
+ 
+       m = line.match( SEPARATOR_RE )
+       next if m.nil?
+ 
+-      target_tokens = tokenize( m[1] )
+-      dep_tokens    = tokenize( m[2] )
++      target_tokens = tokenize( m[1], names )
++      dep_tokens    = tokenize( m[2], names )
+ 
+       target_tokens.each do |target|
+         (targets[target] ||= []).concat( dep_tokens )
+@@ -69,9 +74,9 @@ class GccDependencyParser
+     content.gsub( /\\\r?\n/, ' ' )
+   end
+ 
+-  def tokenize(text)
++  def tokenize(text, names)
+     return [] if text.nil?
+-    text.scan( TOKEN_RE ).map { |token| unescape( token ) }
++    text.scan( TOKEN_RE ).map { |token| names[token] }
+   end
+ 
+   # gcc escapes only spaces and `#` (Makefile comment character) with a
+@@ -80,7 +85,9 @@ class GccDependencyParser
+   # -- so only these two specific escapes are unescaped; any other backslash
+   # is left exactly as-is.
+   def unescape(token)
+-    token.gsub( /\\([ #])/ ) { $1 }
++    # Nearly every name is plain
++    return token.force_encoding( Encoding::UTF_8 ) if token.ascii_only? && !token.match?( %r{[\\$]|/\z} )
++    return PathRef.of( token, source: :depfile ).spelling
+   end
+ 
+ end
+diff --git a/lib/ceedling/filesystem/file_finder.rb b/lib/ceedling/filesystem/file_finder.rb
+index 38b683b39..770db8dae 100644
+--- a/lib/ceedling/filesystem/file_finder.rb
++++ b/lib/ceedling/filesystem/file_finder.rb
+@@ -40,13 +40,16 @@ class FileFinder
+   def find_header_input_for_mock(mock, collection: nil, complain: :error)
+     found_path = @file_finder_helper.resolve_file_in_collection(
+       mock_header_query(mock),
+-      collection || @indexes.of( @configurator.collection_all_headers ),
++      collection || @indexes.of( @configurator.searched_headers ),
+       complain
+     )
+ 
+-    return found_path
++    # CMock names a mock's functions by the header's own spelling
++    return @file_finder_helper.refuse_slip( mock_header_query( mock ), found_path )
+   end
+ 
++  def refuse_slip(name, found) = @file_finder_helper.refuse_slip( name, found )
++
+   # The header a mock's #include names, as in 'Mockfoo.h' or 'drivers/Mockfoo.h'. The mock
+   # prefix and suffix drop from the filename alone, so the path the #include carried stays in
+   # the query, without a lone `./`. A name that isn't a mock's is looked for as written.
+@@ -89,6 +92,20 @@ class FileFinder
+   end
+ 
+ 
++  # A single-file task's check of its name before anything runs. A tie raises. A miss gives
++  # nil, since a fetch or a hook may yet write the file.
++  def preview_test_file(name)
++    previewed( :test, :collection_all_tests, @configurator.extension_source, PathMatcher.resolve_relative( name, anchor: '' ), strict: true )
++  end
++
++  def preview_source_file(name) = previewed( :release, :collection_all_source, @configurator.extension_source, name )
++  def preview_assembly_file(name) = previewed( :release, :collection_all_assembly, @configurator.extension_assembly, name )
++
++  def previewed(family, key, extension, name, **options)
++    index = CollectionIndex.new( @configurator.collectinator.preview( family ).fetch( key ) )
++    return find_first_candidate( name, extension, index, :ignore, **options )
++  end
++
+   def find_build_input_file(filepath:, complain: :error, context:, test: nil)
+     release = (context == RELEASE_SYM)
+ 
+@@ -277,7 +294,7 @@ class FileFinder
+   # PrioritizedHeaders, or a caller's own ordered header list -- see
+   # find_header_input_for_mock's comment.
+   def find_header_file(filepath, complain = :error, collection: nil)
+-    return find_first_candidate(filepath, @configurator.extension_header, collection || @indexes.of( @configurator.collection_all_headers ), complain)
++    return find_first_candidate(filepath, @configurator.extension_header, collection || @indexes.of( @configurator.searched_headers ), complain)
+   end
+ 
+   def find_source_file(filepath, complain = :error)
+diff --git a/lib/ceedling/filesystem/file_finder_helper.rb b/lib/ceedling/filesystem/file_finder_helper.rb
+index b088e3655..1fe77b68a 100644
+--- a/lib/ceedling/filesystem/file_finder_helper.rb
++++ b/lib/ceedling/filesystem/file_finder_helper.rb
+@@ -10,6 +10,7 @@ require 'ceedling/constants' # for Verbosity enumeration
+ require 'ceedling/exceptions'
+ require 'ceedling/filesystem/path_matcher'
+ require 'ceedling/reportinator'
++require 'ceedling/paths/path_ref'
+ 
+ class FileFinderHelper
+ 
+@@ -47,6 +48,13 @@ class FileFinderHelper
+     return found
+   end
+ 
++  # Stops over a `found` that differs from `name` in letter case alone, where the case counts
++  def refuse_slip(name, found)
++    return found if found.nil? || found.end_with?( name ) || !found.downcase.end_with?( name.downcase )
++
++    blow_up( name, "However, a filename having different capitalization was found: '#{found}'." )
++  end
++
+   # The winner and the other candidates for `filename`. `collection` is a list of files, a
+   # CollectionIndex, or an object that finds headers in an order of its own: a HeaderSearch,
+   # as the compiler does, or a PrioritizedHeaders.
+@@ -119,6 +127,9 @@ class FileFinderHelper
+ 
+     files   = file_list.respond_to?( :hint_files ) ? file_list.hint_files( filename ) : file_list
+     matches = letter_case_slips( filename, files )
++    # Where the disk folds case the compiler accepts the slip, so the file is found
++    folded = matches.find { |file| PathRef.opens?( file, filename ) }
++    return folded unless folded.nil?
+     if (matches.length > 0)
+       blow_up(filename, "However, a filename having different capitalization was found: '#{matches[0]}'.")
+     end
+diff --git a/lib/ceedling/filesystem/file_path_collection_utils.rb b/lib/ceedling/filesystem/file_path_collection_utils.rb
+index 0e0e20653..6804fafc2 100644
+--- a/lib/ceedling/filesystem/file_path_collection_utils.rb
++++ b/lib/ceedling/filesystem/file_path_collection_utils.rb
+@@ -14,6 +14,7 @@ require 'ceedling/filesystem/project_paths'
+ require 'ceedling/filesystem/path_spellings'
+ require 'ceedling/filesystem/path_exclusions'
+ require 'ceedling/paths/path_list'
++require 'ceedling/paths/path_ref'
+ 
+ 
+ class FilePathCollectionUtils
+@@ -61,12 +62,12 @@ class FilePathCollectionUtils
+     return [] if entries.nil?
+ 
+     roots = entries.select { |entry| FilePathUtils.add_path?( entry ) }.flat_map { |entry| entry_roots( entry ) }
+-    return roots.map { |root| ProjectPaths.canonical( root ) }.uniq
++    return roots.map { |root| ProjectPaths.relative( PathRef.real( PathRef.absolute( root ) ) ) }.uniq
+   end
+ 
+   # A path relative to the working directory, or absolute when it has no relative form
+   def shortest_path_from_working(path)
+-    return ProjectPaths.relative( ProjectPaths.absolute( path ) )
++    return ProjectPaths.relative( PathRef.absolute( path ) )
+   end
+ 
+   private
+@@ -85,7 +86,7 @@ class FilePathCollectionUtils
+ 
+   # Records `dir`, the first spelling of its real place kept, nearer if these bases are
+   def name_directory(named, dir, bases)
+-    both  = [dir, ProjectPaths.real_absolute( dir )]
++    both  = [dir, PathRef.real( PathRef.absolute( dir ) )]
+     found = (named[PathSpellings.key( both.last )] ||= Named.new( dir, both, Float::INFINITY ))
+     found.distance = [found.distance, PathSpellings.nearer( both, bases )].min
+   end
+@@ -96,7 +97,7 @@ class FilePathCollectionUtils
+     real  = {}
+     minus = Set.new( files_of( subtractive ).map { |path| real_key( path, real ) } )
+     added = added_files( additive, excluded, real )
+-    return (list.map { |path| ProjectPaths.absolute( path ) } + added).uniq { |path| real_key( path, real ) }.reject { |path| minus.include?( real_key( path, real ) ) }
++    return (list.map { |path| PathRef.absolute( path ) } + added).uniq { |path| real_key( path, real ) }.reject { |path| minus.include?( real_key( path, real ) ) }
+   end
+ 
+   # The files additive revisions name that `excluded` keeps, each judged by its distance
+@@ -128,7 +129,7 @@ class FilePathCollectionUtils
+     dirs = listed_directories( path )
+     dirs = with_parents( dirs, path ) if path.end_with?( '/**', '/*' )
+ 
+-    return PathSpellings.through_real( dirs.map { |dir| ProjectPaths.absolute( dir ) }, ProjectPaths.absolute( FilePathUtils.no_decorators( path ) ) )
++    return PathSpellings.through_real( dirs.map { |dir| PathRef.absolute( dir ) }, PathRef.absolute( FilePathUtils.no_decorators( path ) ) )
+   end
+ 
+   # A bracket in `path` is part of a name, which FilePathUtils.subdirectory_glob escapes
+@@ -140,7 +141,7 @@ class FilePathCollectionUtils
+   # Ceedling's recursive glob convention includes the directory above each match, unlike
+   # Ruby's, and the base directory itself when nothing below it matches
+   def with_parents(dirs, path)
+-    parents = dirs.map { |dir| File.join( dir, '..' ) }
++    parents = dirs.map { |dir| File.dirname( dir ) }
+     parents << FilePathUtils.no_decorators( path ) if dirs.empty?
+     return parents + dirs
+   end
+@@ -159,7 +160,8 @@ class FilePathCollectionUtils
+     path  = ProjectPaths.standardize( FilePathUtils.no_aggregation_decorators( revision ) )
+     files = @file_wrapper.directory_listing( FilePathUtils.escape_glob_brackets( path ) ).reject { |entry| @file_wrapper.directory?( entry ) }
+ 
+-    return PathSpellings.through_real( files.map { |file| ProjectPaths.absolute( file ) }, ProjectPaths.absolute( FilePathUtils.no_decorators( path ) ) )
++    base  = PathRef.absolute( FilePathUtils.no_decorators( path ) )
++    return PathSpellings.through_real( files.map { |file| PathRef.absolute( file ) }, base, file: !File.directory?( base ) )
+   end
+ 
+   # A file compared through its directory as it really is, keeping its own name. Each
+@@ -170,7 +172,7 @@ class FilePathCollectionUtils
+ 
+   def real_spelling(file, real)
+     dir = File.dirname( file )
+-    return File.join( (real[dir] ||= ProjectPaths.real_absolute( dir )), File.basename( file ) )
++    return File.join( (real[dir] ||= PathRef.real( PathRef.absolute( dir ) )), File.basename( file ) )
+   end
+ 
+ end
+diff --git a/lib/ceedling/filesystem/file_path_utils.rb b/lib/ceedling/filesystem/file_path_utils.rb
+index 3c5f03907..44f31cb97 100644
+--- a/lib/ceedling/filesystem/file_path_utils.rb
++++ b/lib/ceedling/filesystem/file_path_utils.rb
+@@ -237,9 +237,9 @@ class FilePathUtils
+   # once per configured list. Build threads may build it together harmlessly, since every
+   # table of one list is the same.
+   def build_roots
+-    roots  = @configurator.collection_build_roots
++    roots  = @configurator.collection_build_roots.to_a
+     cached = @build_roots
+-    return cached.last if cached&.first.equal?( roots )
++    return cached.last if cached&.first == roots
+ 
+     table = BuildRoots.table( roots )
+     @build_roots = [roots, table].freeze
+@@ -611,9 +611,10 @@ class FilePathUtils
+   end
+ 
+   # Maps each file to root/[subdir/]basename.ext, with `subdir` from `form_build_subpath`, so
+-  # same-named files in two directories get an object each. A file given twice gets one.
++  # same-named files in two directories get an object each. A file given by two spellings gets
++  # one. Two links to one file are two places, each with the headers beside it, and get two.
+   def mirror_build_objects(files, root:, ext:, generated_roots: [], release: false)
+-    sources = PathList.new( files ).to_a
++    sources = files.to_a.uniq { |file| ListedPath.place( file ) }
+     objects = sources.map { |file| build_filepath( file, root: root, ext: ext, generated_roots: generated_roots, release: release ) }
+ 
+     validate_distinct_build_files!( sources, objects )
+diff --git a/lib/ceedling/filesystem/path_spellings.rb b/lib/ceedling/filesystem/path_spellings.rb
+index f6657220f..db109dd6c 100644
+--- a/lib/ceedling/filesystem/path_spellings.rb
++++ b/lib/ceedling/filesystem/path_spellings.rb
+@@ -7,6 +7,7 @@
+ 
+ require 'set'
+ require 'ceedling/filesystem/project_paths'
++require 'ceedling/paths/path_ref'
+ 
+ # A place reached through a symlink has two spellings: as listed and as it really is.
+ # Collection compares places by both, and measures how far one lies below another.
+@@ -14,12 +15,12 @@ module PathSpellings
+ 
+   # A path as compared: Windows compares paths without regard to case
+   def self.key(path)
+-    return ProjectPaths::WINDOWS ? path.downcase : path
++    return ProjectPaths.absolute?( path ) ? PathRef.fold( path ) : PathRef.fold_name( path )
+   end
+ 
+   # Both spellings of each of `paths`, as compared, so either reaches it
+   def self.of(paths)
+-    return Set.new( paths.flat_map { |path| [ProjectPaths.absolute( path ), ProjectPaths.real_absolute( path )] }.map { |path| key( path ) } )
++    return Set.new( paths.flat_map { |path| PathRef.absolute( path ).then { |absolute| [absolute, PathRef.real( absolute )] } }.map { |path| key( path ) } )
+   end
+ 
+   # How many directories above a place, by any of `spellings` of it, the nearest one in
+@@ -31,17 +32,20 @@ module PathSpellings
+   end
+ 
+   # `paths`, found below `base`, respelled below the base's real path
+-  def self.through_real(paths, base)
+-    real = ProjectPaths.real_absolute( base )
++  # A file that is a link keeps its own name, since the entry names the link
++  def self.through_real(paths, base, file: false)
++    real = file ? PathRef.place( base ) : PathRef.real( base )
+     return paths if base == real
+ 
+     return paths.map { |path| ProjectPaths.same?( path, base ) || ProjectPaths.starts_with?( path, "#{base}/" ) ? real + path[base.length..] : path }
+   end
+ 
+   def self.distance(path, spelled)
++    # A key's own directories are the keys of the path's directories
+     steps = 0
++    path  = key( path )
+     loop do
+-      return steps if spelled.include?( key( path ) )
++      return steps if spelled.include?( path )
+ 
+       parent = File.dirname( path )
+       return Float::INFINITY if parent == path
+diff --git a/lib/ceedling/includes/header_reach.rb b/lib/ceedling/includes/header_reach.rb
+index a17848e5b..554e9a6a8 100644
+--- a/lib/ceedling/includes/header_reach.rb
++++ b/lib/ceedling/includes/header_reach.rb
+@@ -32,7 +32,7 @@ class HeaderReach
+     @includes_of, @differs = includes_of, differs
+     @copy_places  = mock_copies.each_value.to_set { |path| ListedPath.place( path ) }
+     @copy_dirs    = @copy_places.to_set { |place| File.dirname( place ) }
+-    @mocked_names = mock_copies.each_key.to_set { |place| File.basename( place ) }
++    @mocked_names = mock_copies.each_key.to_set { |place| File.basename( place ).downcase }
+     @found        = {}
+   end
+ 
+@@ -42,7 +42,7 @@ class HeaderReach
+     return {} if @copy_dirs.include?( File.dirname( ListedPath.place( file ) ) )
+ 
+     # The name alone rules out most, at far less cost than a place
+-    texts = @includes_of.call( file ).select { |text| @mocked_names.include?( PathSpellings.key( File.basename( text ) ) ) }
++    texts = @includes_of.call( file ).select { |text| @mocked_names.include?( File.basename( text ).downcase ) }
+ 
+     return texts.to_h { |text| [text, beside( file, text )] }.select { |text, _| !bypassed_copy( file, text ).nil? }
+   end
+@@ -138,8 +138,8 @@ class HeaderReach
+ 
+   # The quoted #include paths of `file` that end in the filename of `other`
+   def texts_naming(file, other)
+-    name = PathSpellings.key( File.basename( other ) )
+-    return @includes_of.call( file ).select { |text| PathSpellings.key( File.basename( text ) ) == name }
++    name = File.basename( other ).downcase
++    return @includes_of.call( file ).select { |text| File.basename( text ).downcase == name }
+   end
+ 
+   def path_beside(file, text)
+diff --git a/lib/ceedling/includes/header_search.rb b/lib/ceedling/includes/header_search.rb
+index 554c24a5e..a9105635e 100644
+--- a/lib/ceedling/includes/header_search.rb
++++ b/lib/ceedling/includes/header_search.rb
+@@ -7,7 +7,36 @@
+ 
+ require 'ceedling/filesystem/path_matcher'
+ require 'ceedling/filesystem/project_paths'
++require 'ceedling/paths/listed_path'
+ require 'ceedling/paths/matchinator'
++require 'ceedling/paths/path_ref'
++
++# One directory's headers, and the same headers by name. Never changes, so searches share it.
++class HeaderListing
++
++  attr_reader :headers
++
++  def initialize(dir, headers)
++    @dir     = dir
++    @headers = headers
++    # Each name without letter case, with the headers that share it. One look answers most misses.
++    @names   = headers.each_with_object( {} ) do |header, by_name|
++      name = File.basename( header )
++      (by_name[name.downcase] ||= {})[name] ||= header
++    end
++    freeze
++  end
++
++  # The header named `name`. One listed in another letter case only where the disk takes it.
++  # `folded` is that name without letter case, which a search makes once for all directories.
++  def named(name, folded)
++    sharers = @names[folded]
++    return nil if sharers.nil?
++
++    return sharers[name] || sharers.each_value.first.then { |header| PathRef.opens?( header, name ) ? header : nil }
++  end
++
++end
+ 
+ # Directory listings of headers, each indexed by filename, listed once for a search
+ class HeaderListings
+@@ -15,17 +44,18 @@ class HeaderListings
+   def initialize(lister)
+     @lister = lister
+     @by_dir = {}
++    @folds  = {}
+     @lock   = Mutex.new
+   end
+ 
+   # A directory's headers
+   def headers(dir)
+-    return entry( dir ).first
++    return entry( dir ).headers
+   end
+ 
+   # The header named `name` in `dir`, letter case and all, or nil
+   def named(dir, name)
+-    return entry( dir ).last[name]
++    return entry( dir ).named( name, @folds[name] ||= name.downcase )
+   end
+ 
+   private
+@@ -36,8 +66,8 @@ class HeaderListings
+     return listed unless listed.nil?
+ 
+     headers = @lister.call( dir )
+-    names   = headers.each_with_object( {} ) { |header, by_name| by_name[File.basename( header )] ||= header }
+-    return @lock.synchronize { @by_dir[dir] ||= [headers, names].freeze }
++    headers = HeaderListing.new( dir, headers ) unless headers.is_a?( HeaderListing )
++    return @lock.synchronize { @by_dir[dir] ||= headers }
+   end
+ 
+ end
+@@ -211,8 +241,7 @@ class HeaderSearch
+   end
+ 
+   def location(header)
+-    absolute = ProjectPaths.absolute( header )
+-    return ProjectPaths::WINDOWS ? absolute.downcase : absolute
++    return ListedPath.place( header )
+   end
+ 
+   def named_in(dir, name)
+diff --git a/lib/ceedling/includes/include_pathinator.rb b/lib/ceedling/includes/include_pathinator.rb
+index efc462e2a..8513fe4df 100644
+--- a/lib/ceedling/includes/include_pathinator.rb
++++ b/lib/ceedling/includes/include_pathinator.rb
+@@ -16,6 +16,8 @@ require 'ceedling/filesystem/path_matcher'
+ require 'ceedling/paths/collection_indexes'
+ require 'ceedling/paths/matchinator'
+ 
++require 'ceedling/paths/path_ref'
++
+ class IncludePathinator
+ 
+   NO_HEADERS_MESSAGE = Reportinator.generate_guidance(
+@@ -41,7 +43,6 @@ class IncludePathinator
+     # test directories holding headers
+     @listings           = {}
+     @test_include_paths = nil
+-    @configured_headers = nil
+     @listings_lock      = Mutex.new
+ 
+     # The header collection can hold thousands of files, so lookups go through an index
+@@ -92,6 +93,7 @@ class IncludePathinator
+     @listings_lock.synchronize do
+       @listings.clear
+       @test_include_paths = nil
++      @configurator.searched_headers = nil
+     end
+   end
+ 
+@@ -106,7 +108,7 @@ class IncludePathinator
+   # Ordering within one priority rank is the collection's own, so a reference that
+   # distinguishes nothing resolves by collection order.
+   def prioritized_header_files(search_paths)
+-    return PrioritizedHeaders.new( @indexes.of( @configurator.collection_all_headers ) ) { |headers| prioritize( headers, search_paths ) }
++    return PrioritizedHeaders.new( @indexes.of( @configurator.searched_headers ) ) { |headers| prioritize( headers, search_paths ) }
+   end
+ 
+   # The configured collection's headers `query` could name, those beneath earlier search
+@@ -114,8 +116,7 @@ class IncludePathinator
+   # Stage 2 adds every test's TEST_INCLUDE_PATH() headers to the collection, which a later
+   # build in the process would see, so lookups draw on the collection as configured.
+   def collection_candidates(query, search_paths)
+-    headers = @listings_lock.synchronize { @configured_headers } || @configurator.collection_all_headers.to_a
+-    return prioritize( PathMatcher.candidates( query, @indexes.of( headers ) ), search_paths )
++    return prioritize( PathMatcher.candidates( query, @indexes.of( @configurator.collection_all_headers ) ), search_paths )
+   end
+ 
+   # `headers` reordered so those beneath earlier search paths come first, keeping their
+@@ -132,8 +133,7 @@ class IncludePathinator
+   # Remembers the configured collection the first time, since the collection then holds
+   # every test's TEST_INCLUDE_PATH() headers for each later build in the process
+   def augment_environment_header_files(headers)
+-    @listings_lock.synchronize { @configured_headers ||= @configurator.collection_all_headers.to_a.freeze }
+-    @configurator.redefine_element(:collection_all_headers, headers)
++    @configurator.searched_headers = headers
+   end
+ 
+   def lookup_test_directive_include_paths(filepath)
+@@ -164,9 +164,9 @@ class IncludePathinator
+   def header_listing(path)
+     key        = [ProjectPaths.working_dir, path]
+     remembered = @listings_lock.synchronize { @listings[key] }
+-    return remembered if remembered.is_a?( Array )
++    return remembered if remembered.is_a?( HeaderListing )
+ 
+-    listing = @file_wrapper.directory_listing( @configurator.extension_header.glob_patterns( path ) ).freeze
++    listing = HeaderListing.new( path, @file_wrapper.directory_listing( @configurator.extension_header.glob_patterns( path ) ).freeze )
+     return listing if remembered == LISTED_FRESH
+ 
+     kept = Matchinator.contains?( @configurator.project_build_root, path ) ? LISTED_FRESH : listing
+@@ -197,7 +197,7 @@ class IncludePathinator
+ 
+   # Windows compares paths without regard to case
+   def rank_key(path)
+-    return ProjectPaths::WINDOWS ? path.downcase : path
++    return PathRef.key( path )
+   end
+ 
+ end
+diff --git a/lib/ceedling/includes/quoted_includes.rb b/lib/ceedling/includes/quoted_includes.rb
+index bc30cf610..e3206ded8 100644
+--- a/lib/ceedling/includes/quoted_includes.rb
++++ b/lib/ceedling/includes/quoted_includes.rb
+@@ -39,10 +39,10 @@ module QuotedIncludes
+   # searches on from the directory its own file was found in. A probe a macro names is one too.
+   UNQUOTED = /#{HASH}(?:include_next\b|(?:include|import|embed)#{GAP}[A-Za-z_])|\b__has_(?:include|embed)#{GAP}\(#{GAP}[A-Za-z_]|(?<inert>#{INERT})/n unless const_defined?(:UNQUOTED, false)
+ 
+-  # Each path an #include quotes, once
+-  def self.paths(content)
++  # Each path an #include quotes, once. With `probes:`, each path a probe quotes too.
++  def self.paths(content, probes: false)
+     found = []
+-    scan( content, QUOTED ) { |match| found << decoded( match[:path] ) if match[:include] }
++    scan( content, QUOTED ) { |match| found << decoded( match[:path] ) if match[:include] || (probes && match[:probe]) }
+     return found.uniq
+   end
+ 
+diff --git a/lib/ceedling/library_resolver.rb b/lib/ceedling/library_resolver.rb
+index 18b43a96c..8676beb67 100644
+--- a/lib/ceedling/library_resolver.rb
++++ b/lib/ceedling/library_resolver.rb
+@@ -14,12 +14,7 @@ class LibraryResolver
+   # Library extensions toolchains search for beyond a project's own :extension ↳ :libraries
+   TOOLCHAIN_EXTENSIONS = ['.a', '.so', '.dylib', '.tbd', '.dll.a', '.lib'].freeze
+ 
+-  constructor :file_wrapper, :file_path_collection_utils
+-
+-  def setup
+-    @lock        = Mutex.new
+-    @directories = {}
+-  end
++  constructor :file_wrapper, :file_path_collection_utils, :collectinator
+ 
+   # entries:      :libraries entries, each a bare name, an `-l:` filename, or a path
+   # search_paths: :paths ↳ :libraries, decorated and globbed as configured
+@@ -48,7 +43,7 @@ class LibraryResolver
+   # every link asks.
+   def search_directories
+     paths = ((defined? PATHS_LIBRARIES) ? PATHS_LIBRARIES : nil) || []
+-    return @lock.synchronize { @directories[paths.dup] ||= @file_path_collection_utils.collect_paths( paths ) }
++    return @collectinator.library_directories( paths )
+   end
+ 
+   private
+diff --git a/lib/ceedling/objects.yml b/lib/ceedling/objects.yml
+index 2fe6942f5..9ee439861 100644
+--- a/lib/ceedling/objects.yml
++++ b/lib/ceedling/objects.yml
+@@ -94,6 +94,20 @@ configurator:
+     - loginator
+     - reportinator
+     - ruby_expandinator
++    - collectinator
++
++linked_files:
++  compose:
++    - file_wrapper
++    - loginator
++
++collectinator:
++  compose:
++    - configurator_builder
++    - configurator_paths_validator
++    - file_path_collection_utils
++    - file_wrapper
++    - loginator
+ 
+ configurator_setup:
+   compose:
+@@ -433,6 +447,10 @@ test_invoker:
+     - verbosinator
+     - test_pipeline_manager
+     - include_pathinator
++    - collectinator
++    - linked_files
++    - file_path_utils
++    - file_wrapper
+ 
+ test_pipeline_manager:
+   compose:
+@@ -681,6 +699,7 @@ release_invoker:
+     - batchinator
+     - release_build_planner
+     - release_build_executor
++    - collectinator
+ 
+ release_build_planner:
+   compose:
+@@ -691,6 +710,7 @@ release_build_planner:
+     - defineinator
+     - file_path_utils
+     - file_wrapper
++    - linked_files
+ 
+ release_build_executor:
+   compose:
+@@ -709,6 +729,7 @@ library_resolver:
+   compose:
+     - file_wrapper
+     - file_path_collection_utils
++    - collectinator
+ 
+ gcc_dependency_parser:
+ 
+diff --git a/lib/ceedling/paths/collectinator.rb b/lib/ceedling/paths/collectinator.rb
+new file mode 100644
+index 000000000..67a5ca164
+--- /dev/null
++++ b/lib/ceedling/paths/collectinator.rb
+@@ -0,0 +1,304 @@
++# =========================================================================
++#   Ceedling - Test-Centered Build System for C
++#   ThrowTheSwitch.org
++#   Copyright (c) 2010-26 Mike Karlesky, Mark VanderVoord, & Greg Williams
++#   SPDX-License-Identifier: MIT
++# =========================================================================
++
++require 'monitor'
++require 'ceedling/constants'
++require 'ceedling/exceptions'
++require 'ceedling/paths/lazy_collection'
++require 'ceedling/paths/path_list'
++require 'ceedling/filesystem/file_path_utils'
++
++# PROTOTYPE. Builds every collection once for each build, right after that build's hooks, and
++# freezes it until the build ends.
++#
++# A read before any task runs, as from a plugin's setup or a .rake file, and a read from a hook
++# that runs ahead of the point, gets a preview.
++class Collectinator
++
++  constructor :configurator_builder, :configurator_paths_validator, :file_path_collection_utils, :file_wrapper, :loginator
++
++  # Each step adds to a configuration hash, in order, since each builds on those before it
++  PATH_STEPS = %i[expand_all_path_globs collect_mirror_roots collect_build_roots collect_vendor_paths collect_source_and_include_paths
++                  collect_source_include_vendor_paths collect_test_support_source_include_paths collect_test_support_source_include_vendor_paths].freeze
++  FILE_STEPS = %i[collect_headers collect_release_build_input collect_existing_test_build_input collect_release_artifact_extra_link_objects
++                  collect_test_fixture_extra_link_objects collect_vendor_framework_sources].freeze
++
++  # Every collection that is a PathList. Any other is an Array.
++  PATH_LISTS = %i[collection_all_tests collection_all_assembly collection_all_source collection_all_headers collection_release_build_input
++                  collection_existing_test_build_input collection_vendor_framework_sources].freeze
++  ARRAYS     = %i[collection_mirror_roots_include collection_mirror_roots_headers collection_build_roots collection_paths_vendor
++                  collection_paths_source_and_include collection_paths_source_include_vendor collection_paths_test_support_source_include
++                  collection_paths_test_support_source_include_vendor collection_all_support collection_test_fixture_extra_link_objects
++                  collection_release_artifact_extra_link_objects].freeze
++
++  attr_accessor :on_point
++
++  def setup
++    @lock     = Monitor.new
++    @current  = nil
++    @steps    = {}
++    @edits    = {}
++    @warned   = {}
++    @family   = :test
++    @library_directories = {}
++  end
++
++  def inspect = self.class.name
++
++  # Takes the flattened configuration and the sections the checks read, and gives each
++  # collection's name its lazy stand-in
++  def configure(flattened, config)
++    # Copies, since a plugin may add to a list itself. Only the link reads what one adds.
++    @flattened = flattened.reject { |key, _| key.to_s.start_with?( 'collection_' ) }
++                          .to_h { |key, value| [key, value.is_a?( Array ) ? value.dup.freeze : value] }
++    @config    = config
++    @configurator_paths_validator.note_missing( config )
++    paths      = @flattened.keys.select { |key| key.to_s.start_with?( 'paths' ) }.map { |key| :"collection_#{key}" }
++
++    return (PATH_LISTS + paths + ARRAYS).to_h { |key| [key, CollectedList.new( key, self )] }
++  end
++
++  def collection?(key) = (PATH_LISTS + ARRAYS).include?( key ) || @steps.key?( key ) || @flattened&.key?( key.to_s.sub( /\Acollection_/, '' ).to_sym ) && key.to_s.start_with?( 'collection_paths' )
++
++  # A plugin's own collection, such as cppcheck's, by a block from the configuration hash to
++  # the list. It joins every set built after this.
++  def add(key, &step)
++    @steps[key] = step
++    return CollectedList.new( key, self )
++  end
++
++  # A build of `family` runs inside the block. Its point comes when `point` is called, and its
++  # lists stay frozen until the block ends. Its hooks see the disk as it is now. Afterward a
++  # reader, such as a coverage report, sees what the build used.
++  def build(family)
++    before = [@family, @current]
++    @family, @current, @preview = family, nil, nil
++    yield
++  ensure
++    settle
++    @family, @current = before
++  end
++
++  # The build has used its lists. A reader still sees them, and a change counts for later builds.
++  def settle
++    @preview = @current ? [@family, @current] : nil
++    @current = nil
++  end
++
++  # No read in the block sets a point
++  def early
++    yield
++  ensure
++    @preview = nil
++  end
++
++  # Every .rake file is loaded, so tasks may run
++  def loaded = @preview = nil
++
++  def point? = !@current.nil?
++
++  # The list `key` names, for the build that runs now
++  def list(key)
++    current = @current
++    return current.fetch( key ) if current
++
++    @lock.synchronize { preview( @family, edited: true ).fetch( key ) }
++  end
++
++  # The collection point of the build that runs now, right after its hooks
++  def point
++    @lock.synchronize { reach( @family ) }
++  end
++
++  # Stops on an entry that names nothing, for a task that works from the entries and has no
++  # build of its own
++  def confirm_entries = check_entries( :stop )
++
++  # Something may have written files, so the next early read looks again
++  def refresh
++    @preview = nil
++  end
++
++  # The directories `paths` names for a link, listed once in a build. A glob of the project
++  # file never reaches into the build directory, and a path that a plugin adds may lie there,
++  # as a dependency's does.
++  def library_directories(paths)
++    @lock.synchronize do
++      @library_directories[paths.dup] ||= begin
++        own, added = paths.partition { |path| Array( @flattened[:paths_libraries] ).include?( path ) }
++        found      = @file_path_collection_utils.method( :collect_paths )
++        # Collected as one list, so each `-:` entry and the order hold, whoever wrote them
++        found.( paths ) - (found.( own ) - @configurator_builder.collect_directories( @flattened, own ) - found.( added ))
++      end
++    end
++  end
++
++  # Static entries from each plugin, asked once as Ceedling loads
++  def entries_from(entries) = @entries = entries
++
++  # What an accessor gives: the list itself to a task, and its stand-in to an early reader
++  def published(_key, lazy) = lazy
++
++  def collection(family, key) = build( family ) { list( key ) }
++
++  # A throwaway set from the entries and the disk as they stand. `fresh` never reuses one.
++  def preview(family, edited: false, fresh: false, warn: false)
++    return @preview[1] if edited && !fresh && @preview && @preview[0] == family
++
++    plain = gather( warn: warn )
++    set   = replay( plain )
++    @preview = [family, set, plain] if edited
++    return set
++  end
++
++  # Changes a collection before the point. What the block does to the preview, files taken out
++  # and files put in, is done again to the real list.
++  def edit(key)
++    @lock.synchronize do
++      raise CeedlingException.new( frozen_message( key ) ) if point?
++
++      before = preview( @family, edited: true ).fetch( key )
++      after  = before.dup
++      answer = yield( after )
++      remember( key, before, after )
++      return answer
++    end
++  end
++
++  # With a block, the block runs on each list as it is made
++  def redefine(key, value, &filter)
++    @lock.synchronize do
++      # A plugin that hands the whole configuration back changes nothing
++      next true if filter.nil? && value.to_a == list( key ).to_a
++      raise CeedlingException.new( frozen_message( key ) ) if point?
++      next (@edits[key] ||= []) << filter && refresh if filter
++
++      remember( key, preview( @family, edited: true ).fetch( key ), value )
++    end
++  end
++
++  private
++
++  def frozen_message(key)
++    return "Could not redefine #{key}. Ceedling has collected this build's files. Change a collection in a plugin's setup, or in a pre_build or pre_test_build hook."
++  end
++
++  def remember(key, before, after)
++    (@edits[key] ||= []) << [before.to_a.dup.freeze, after.to_a.dup.freeze]
++    @preview = nil
++  end
++
++  def reach(family)
++    @loginator.lazy( Verbosity::DEBUG ) { "Collection point (#{family}): #{caller_locations.reject { |l| l.path.match?( /collectinator|lazy_collection|monitor|loginator/ ) }.first( 2 ).join( ' < ' )}" }
++    trace( family ) if ENV['CEEDLING_P1_TRACE']
++    set = replay( gather( warn: :stop ) )
++    set.each_value { |list| list.each( &:freeze ); list.freeze }
++    @current = set.freeze
++    @library_directories.clear
++    @on_point&.call
++  end
++
++  # Names the code that set the point, for trial/points.rb
++  def trace(family)
++    site = caller_locations.find { |l| !l.path.match?( /collectinator|lazy_collection|monitor|collection_index|matchinator/ ) && !(l.path.end_with?( 'config/configurator.rb' )) }
++    File.open( ENV['CEEDLING_P1_TRACE'], 'a' ) { |f| f.puts( [ENV['READS_LABEL'], family, "#{site.path.sub( %r{.*/(?=(?:lib/ceedling|plugins)/)}, '' )}:#{site.lineno}"].join( "\t" ) ) }
++  end
++
++  # The files each edit took out stay out and those it put in stay in, whatever else a hook or
++  # a fetch has added or removed since. The edit's own order holds where nothing changed.
++  def replay(set)
++    return set if @edits.empty?
++
++    return set.merge( @edits.select { |key, _| set.key?( key ) }.to_h do |key, edits|
++      list = edits.reduce( set[key].to_a ) { |files, edit| edit.is_a?( Proc ) ? edit.call( PathList.new( files ) ).to_a : again( files, *edit ) }
++      [key, PathList.new( list )]
++    end )
++  end
++
++  # `after`, less what has gone since. A file that came since follows the one it follows in
++  # `files`, so what a plugin put first or last stays there.
++  def again(files, before, after)
++    kept  = after - (before - files)
++    known = (kept & files).to_h { |file| [file, true] }
++    came  = (files - before - after).to_h { |file| [file, true] }
++    return kept if came.empty?
++
++    ahead, follow, last = [], Hash.new { |h, k| h[k] = [] }, nil
++    files.each do |file|
++      if known[file] then last = file
++      elsif came[file] then (last ? follow[last] : ahead) << file
++      end
++    end
++    first = kept.index { |file| known[file] } || kept.length
++    return kept[0...first] + ahead + kept[first..].flat_map { |file| known[file] ? [file, *follow.fetch( file, [] )] : [file] }
++  end
++
++  # The wider path lists, which no build's compiler searches
++  WIDER = %i[collection_paths_source_and_include collection_paths_source_include_vendor collection_paths_test_support_source_include
++             collection_paths_test_support_source_include_vendor].freeze
++
++  def gather(warn:)
++    check_entries( warn ) if warn
++    hash = @flattened.dup
++    PATH_STEPS.each do |step|
++      hash.merge!( @configurator_builder.public_send( step, hash ) )
++      add_plugin_entries( hash ) if step == :expand_all_path_globs
++    end
++    WIDER.each { |key| hash[key] = joined( hash[key], @sources ) }
++    tests, list = @configurator_builder.collect_tests( hash )
++    hash.merge!( tests )
++    hash.merge!( @configurator_builder.collect_assembly( hash ) )
++    hash.merge!( @configurator_builder.collect_source( hash, list ) )
++    FILE_STEPS.each { |step| hash.merge!( @configurator_builder.public_send( step, hash ) ) }
++    add_plugin_files( hash )
++    @steps.each { |key, step| hash[key] = step.call( hash ) }
++    return hash.select { |key, _| key.to_s.start_with?( 'collection_' ) }.transform_values { |list| list.is_a?( PathList ) ? list : PathList.new( list ) }
++  end
++
++  # A plugin's directories are collected apart, so neither a `-:` entry of the project's nor the
++  # build root's own rule reaches them
++  def add_plugin_entries(hash)
++    @plugin_files = { include: [], source: [] }
++    @sources      = []
++    (@entries || []).each do |entries|
++      (entries[:paths] || {}).each do |key, list|
++        found = directories( list )
++        hash[:"collection_paths_#{key}"] = joined( hash[:"collection_paths_#{key}"], found )
++        @plugin_files[:include].concat( files_in( found, hash[:extension_header] ) ) if key == :include
++      end
++      @plugin_files[:include].concat( entries.dig( :files, :include ) || [] )
++      found = directories( entries[:sources] || [] )
++      @sources |= found
++      hash[:collection_paths_release_toolchain_include] = joined( hash[:collection_paths_release_toolchain_include], found )
++      @plugin_files[:source].concat( files_in( found, hash[:extension_source] ) )
++    end
++  end
++
++  # A plugin's files follow the project's own, less those the project takes out and its tests
++  def add_plugin_files(hash)
++    headers, sources = %i[include source].map do |key|
++      removed = Array( hash[:"files_#{key}"] ).reject { |entry| FilePathUtils.add_path?( entry ) }
++      @file_path_collection_utils.revise_filelist( PathList.new( @plugin_files[key] ), removed )
++    end
++    sources -= hash[:collection_all_tests]
++    hash[:collection_all_headers] += headers
++    %i[collection_all_source collection_release_build_input collection_existing_test_build_input].each { |key| hash[key] += sources }
++  end
++
++  def files_in(dirs, extension) = dirs.flat_map { |dir| extension.glob_patterns( dir ) }.flat_map { |glob| @file_wrapper.directory_listing( glob ).sort }
++
++  def directories(entries) = @file_path_collection_utils.collect_paths( entries ).select { |path| @file_wrapper.directory?( path ) }
++
++  def joined(list, more) = PathList.new( Array( list ) + more ).to_a
++
++  # `:stop` raises once every entry is checked, and `:list` only warns
++  def check_entries(mode)
++    missing = @configurator_paths_validator.check_entries( @config ) { |message| @warned.key?( message ) ? false : (@warned[message] = true) }
++    raise CeedlingException.new( 'An entry of your project file names nothing. See above.' ) if missing && mode == :stop
++  end
++
++end
+diff --git a/lib/ceedling/paths/collection_index.rb b/lib/ceedling/paths/collection_index.rb
+index d0e4aad9a..4174eddfa 100644
+--- a/lib/ceedling/paths/collection_index.rb
++++ b/lib/ceedling/paths/collection_index.rb
+@@ -29,7 +29,7 @@ class CollectionIndex
+     # A copy, so a later change to the caller's list never parts the files from the maps
+     @files    = list.dup.freeze
+     @by_name  = @files.group_by { |file| Matchinator.segments( file ).last }.freeze
+-    @by_place = @files.to_h { |file| [ListedPath.absolute( file ), file] }.freeze
++    @by_place = @files.to_h { |file| [ListedPath.place( file ), file] }.freeze
+     freeze
+   end
+ 
+@@ -44,7 +44,12 @@ class CollectionIndex
+ 
+   # The file at exactly the place `path` names, spelled as the list spells it, or nil
+   def exact(path)
+-    return @by_place[ListedPath.absolute( path )]
++    return @by_place[ListedPath.place( path )]
++  end
++
++  # Letter case as the directory holding `file` takes it
++  def rule(file)
++    return PathRef.folds?( File.dirname( ListedPath.absolute( file ) ) ) ? Matchinator::FOLD : Matchinator::EXACT
+   end
+ 
+   # Where a failed lookup looks for its name in another letter case. FileFinderHelper asks
+diff --git a/lib/ceedling/paths/lazy_collection.rb b/lib/ceedling/paths/lazy_collection.rb
+new file mode 100644
+index 000000000..2377bf28c
+--- /dev/null
++++ b/lib/ceedling/paths/lazy_collection.rb
+@@ -0,0 +1,39 @@
++# PROTOTYPE of a collection that is a PathList whose files Collectinator holds.
++require 'ceedling/paths/path_list'
++
++class CollectedList < PathList
++  def initialize(key, source)
++    @key    = key
++    @source = source
++  end
++
++  # The PathList of whichever build runs now
++  def real    = @source.list( @key )
++  def frozen? = real.frozen?
++
++  # A copy is an ordinary list
++  def dup                 = PathList.new( self )
++  def clone(freeze: nil)  = real.clone( freeze: freeze )
++
++  def concat(*lists)
++    @source.edit( @key ) { |list| list.concat( *lists ) }
++    return self
++  end
++
++  def replace(list)
++    @source.edit( @key ) { |mine| mine.replace( list ) }
++    return self
++  end
++
++  def _dump(_level) = Marshal.dump( to_a )
++  def self._load(text) = PathList.new( Marshal.load( text ) )
++
++  def encode_with(coder)
++    coder.tag = '!ruby/object:PathList'
++    coder['paths'] = to_a
++  end
++
++  private
++
++  def held = real.send( :held )
++end
+diff --git a/lib/ceedling/paths/linked_files.rb b/lib/ceedling/paths/linked_files.rb
+new file mode 100644
+index 000000000..63db1871a
+--- /dev/null
++++ b/lib/ceedling/paths/linked_files.rb
+@@ -0,0 +1,129 @@
++# =========================================================================
++#   Ceedling - Test-Centered Build System for C
++#   ThrowTheSwitch.org
++#   Copyright (c) 2010-26 Mike Karlesky, Mark VanderVoord, & Greg Williams
++#   SPDX-License-Identifier: MIT
++# =========================================================================
++
++require 'ceedling/constants'
++require 'ceedling/includes/quoted_includes'
++require 'ceedling/paths/listed_path'
++require 'ceedling/paths/path_ref'
++require 'ceedling/reportinator'
++
++# Settles which of several links to one file a build takes.
++#
++# A list of files holds each link, so a plugin or an entry of the project file can take out
++# either one. A build that ran each would run one test twice, or define one function twice, so
++# it takes the first of them and says so where that can matter.
++class LinkedFiles
++
++  constructor :file_wrapper, :loginator
++
++  def setup
++    @told = {}
++  end
++
++  # The tests a build runs, each file once. Every test left out is told of.
++  def tests(files)
++    return once( files ) { |name, kept| dropped_test_message( name, kept ) }
++  end
++
++  # The sources a release compiles, each file once. One left out is told of where it may read
++  # another file than the one compiled in its place, since its object then differs. `search`
++  # lists the release's search paths in order.
++  def sources(files, search:)
++    return once( files ) do |name, kept|
++      reason = parting( name, kept, search )
++      reason && dropped_source_message( name, kept, reason )
++    end
++  end
++
++  private
++
++  # `files` itself where nothing is left out, which is nearly always
++  def once(files)
++    kept, gone = {}, []
++    files.to_a.each do |file|
++      key = ListedPath.key( file )
++      kept.key?( key ) ? gone << [file, kept[key]] : kept[key] = file
++    end
++    return files if gone.empty?
++
++    gone.each { |name, twin| tell( name, twin ) { yield( name, twin ) } }
++    return kept.values
++  end
++
++  # Logs a link left out, once in a run. One path given twice leaves nothing out.
++  def tell(name, twin)
++    return if ListedPath.place( name ) == ListedPath.place( twin ) || @told.key?( [name, twin] )
++
++    @told[[name, twin]] = true
++    message = yield
++    @loginator.log( message, Verbosity::COMPLAIN ) if message
++  end
++
++  # Why the two links may compile to different code, or nil where no reason is found. A compiler
++  # looks for a quoted file beside the one that names it, then in the search paths. So the walk
++  # looks the same way from each link, and goes into every file that both find as one.
++  def parting(name, kept, search)
++    seen  = {}
++    pairs = [[name, kept]]
++    until pairs.empty?
++      pair = pairs.shift
++      next if File.dirname( pair.first ) == File.dirname( pair.last ) || seen.key?( pair )
++
++      seen[pair] = true
++      content = @file_wrapper.read_binary( pair.first )
++      return "'#{pair.first}' has an #include whose header only the compiler can find: one that a macro names, or an #include_next. Each link may read a different one." if QuotedIncludes.unquoted?( content )
++
++      QuotedIncludes.paths( content, probes: true ).each do |text|
++        found = pair.map { |file| lookup( text, file, search ) }
++        next if found.none?
++        return difference( text, pair, found ) unless found.all? && ListedPath.key( found.first ) == ListedPath.key( found.last )
++
++        pairs << found
++      end
++    end
++    return nil
++  end
++
++  # The file that a quoted path names in `file`, or nil where it is none of the project's
++  def lookup(text, file, search)
++    return [File.dirname( file ), *search]
++      .lazy.map { |dir| File.join( dir, text ) }
++      .find { |path| @file_wrapper.exist?( path ) && !@file_wrapper.directory?( path ) }
++  end
++
++  def difference(text, pair, found)
++    first, last = found.map { |path| path ? "'#{path}'" : 'no file of the project' }
++    return "The name \"#{text}\" in '#{pair.first}' finds #{first}. In '#{pair.last}' it finds #{last}."
++  end
++
++  def dropped_source_message(name, kept, reason)
++    return Reportinator.generate_guidance(
++      lead:     "This release may lack code. '#{name}' is the same file as '#{kept}', which Ceedling compiles in its place.",
++      causes:   "#{link_sentence( name, kept )} #{reason}",
++      options:  'To compile both, replace one link with a copy of the file.',
++      headings: { causes: ['HOW THIS HAPPENS'] * 2 }
++    )
++  end
++
++  def dropped_test_message(name, kept)
++    return Reportinator.generate_guidance(
++      lead:       "This build leaves out a test. '#{name}' is the same file as '#{kept}', which Ceedling runs in its place.",
++      causes:     link_sentence( name, kept ),
++      options:    ["To run both, replace one link with a copy of the file.",
++                   "To run only one, leave the other out under :files ↳ :test, as in '-:#{name}'."],
++      headings:   { causes: ['HOW THIS HAPPENS'] * 2 }
++    )
++  end
++
++  def link_sentence(name, kept)
++    real  = ProjectPaths.relative( PathRef.real( ProjectPaths.absolute( name ) ) )
++    links = [name, kept].select { |file| File.symlink?( file ) }
++    how   = links.length == 2 ? "both are symbolic links to '#{real}'" : "'#{links.first || name}' is a symbolic link to '#{real}'"
++    return "#{how[0].upcase + how[1..]}, and Ceedling counts links to one file as one file."
++  end
++
++end
+diff --git a/lib/ceedling/paths/listed_path.rb b/lib/ceedling/paths/listed_path.rb
+index 64d0a19a7..276967e0e 100644
+--- a/lib/ceedling/paths/listed_path.rb
++++ b/lib/ceedling/paths/listed_path.rb
+@@ -5,7 +5,7 @@
+ #   SPDX-License-Identifier: MIT
+ # =========================================================================
+ 
+-require 'ceedling/filesystem/path_spellings'
++require 'ceedling/paths/path_ref'
+ require 'ceedling/filesystem/project_paths'
+ 
+ # What a list of files keeps of each path: its text, and the place that text names. PathList
+@@ -15,12 +15,13 @@ require 'ceedling/filesystem/project_paths'
+ module ListedPath
+ 
+   # The place and text of one path, its text frozen and spelled as given
+-  def self.of(path)
++  # `known` carries each directory's place from one path of a list to the next
++  def self.of(path, known = {})
+     text = text_of( path )
+     raise ::ArgumentError, "#{path.inspect} is not a path" if text.nil?
+ 
+     text = String.new( text ).freeze unless text.frozen?
+-    return [locate( text ), text]
++    return [locate( text, known ), text]
+   end
+ 
+   # The same text for every spelling of the file `path` names, or nil for what isn't a path
+@@ -29,6 +30,12 @@ module ListedPath
+     return text.nil? ? nil : locate( text )
+   end
+ 
++  # The same text for every path that leads to one file, links included, or nil
++  def self.key(path)
++    text = text_of( path )
++    return text.nil? ? nil : identify( text )
++  end
++
+   # The absolute path of the file `text` names. ProjectPaths trims what a project file says of
+   # space at either end, or after a `+:` or `-:`, but ` a.c` and `a.c` are two files on a disk.
+   # A `./` ahead and a `/.` behind name the same file, and leave no such space at an end.
+@@ -57,10 +64,36 @@ module ListedPath
+     return text.valid_encoding? && text.encoding.ascii_compatible? && !text.include?( "\0" )
+   end
+ 
+-  def self.locate(text)
+-    return PathSpellings.key( absolute( text ) )
++  # A list names many files in few directories, so a plain name joins its directory's key
++  # An odd text takes the long way.
++  ODD_NAME = /\A(?:\.{0,2}\z|[~\s+-])|\\|\s\z/
++  ODD_HEAD = /\A[~\s+-]|\\/
++
++  def self.locate(text, known = {})
++    cut  = text.rindex( '/' )
++    name = cut ? text[(cut + 1)..] : text
++    unless name.match?( ODD_NAME )
++      head = cut ? text[0..cut] : './'
++      dir  = known[head] ||= place_of( head )
++      return dir.head + (dir.folds ? name.downcase : name) if dir
++    end
++    return PathRef.fold( PathRef.place( spelled( text ) ) )
++  end
++
++  # The key of the one file `text` names. Only a link of its own parts it from its place.
++  def self.identify(text, known = {})
++    asked = text.match?( %r{\A~|\\|\.\.|/\.?\z} ) ? spelled( text ) : text
++    return PathRef.listed_file( text, asked ) { |link| link ? PathRef.key( spelled( text ) ) : locate( text, known ) }
++  end
++
++  def self.spelled(text) = text.include?( '..' ) ? PathRef.of( text, source: :list ).absolute : absolute( text )
++
++  # The place of the directory written as `head`, ready to take a name, or nil for an odd one
++  def self.place_of(head)
++    return nil if head.match?( ODD_HEAD )
++    return PathRef.listed_directory( head ) { |written| spelled( written ) }
+   end
+ 
+-  private_class_method :nameable?, :locate
++  private_class_method :nameable?, :locate, :identify, :spelled
+ 
+ end
+diff --git a/lib/ceedling/paths/path_list.rb b/lib/ceedling/paths/path_list.rb
+index f2514556b..cf485d47c 100644
+--- a/lib/ceedling/paths/path_list.rb
++++ b/lib/ceedling/paths/path_list.rb
+@@ -28,9 +28,8 @@ class PathList
+   # `paths` is an Array, another PathList, or anything that gives its entries by `each`
+   def initialize(paths=[])
+     # Each path by its place, in order, for a lookup by place
+-    @places = {}
++    @held = [{}, []]
+     # The same paths as an Array, which copies far faster than a Hash gives its values
+-    @paths  = []
+     add( entries_of( paths ) )
+   end
+ 
+@@ -44,52 +43,63 @@ class PathList
+   def concat(*lists)
+     raise ::FrozenError.new( "can't modify frozen PathList", receiver: self ) if frozen?
+ 
+-    return add( lists.flat_map { |paths| entries_of( paths ) } )
++    return add( lists.flat_map { |list| entries_of( list ) } )
+   end
+ 
++  def replace(list)
++    raise ::FrozenError.new( "can't modify frozen PathList", receiver: self ) if frozen?
++
++    added = entries_of( list )
++    held.each( &:clear )
++    return add( added )
++  end
++
++  # Nothing to drop, which an Array answers with nil
++  def uniq! = nil
++
+   def each(&block)
+     return enum_for( :each ) { size } unless block
+ 
+-    @paths.each( &block )
++    paths.each( &block )
+     return self
+   end
+ 
+   # Whether the list holds the file `path` names, by any spelling. False for what isn't a
+   # path, whose place is nil.
+   def include?(path)
+-    return @places.key?( ListedPath.place( path ) )
++    return places.key?( ListedPath.place( path ) )
+   end
+   alias member? include?
+ 
+-  def size = @paths.size
++  def size = paths.size
+   alias length size
+ 
+-  def empty? = @paths.empty?
++  def empty? = paths.empty?
+ 
+   # As `Array#[]`, so a range gives a plain Array
+-  def [](*index) = @paths[*index]
++  def [](*index) = paths[*index]
+ 
+-  def last(*count) = @paths.last( *count )
++  def last(*count) = paths.last( *count )
+ 
+   # A copy, so no caller can change the list through it. Ruby shares the copy's storage until
+   # one of the two changes, so it costs next to nothing.
+   def to_a
+-    return @paths.dup
++    return paths.dup
+   end
+   # Lets a list join, flatten and splat as an Array does
+   alias to_ary to_a
+ 
+-  def join(separator=nil) = @paths.join( separator )
++  def join(separator=nil) = paths.join( separator )
+ 
+   # The text a list gives the inline Ruby of a tool's arguments, each path an argument
+   def to_s = join( ' ' )
+ 
+-  def inspect = "#<PathList #{@paths.inspect}>"
++  def inspect = "#<PathList #{paths.inspect}>"
+ 
+   # A new list with each path's extension changed as Rake's `String#ext` changes it. Files
+   # that come to one name, as `a.c` and `a.s` do with `.o`, are one entry.
+   def ext(extension='')
+-    return PathList.new( @paths.map { |path| path.ext( extension ) } )
++    return PathList.new( paths.map { |path| path.ext( extension ) } )
+   end
+ 
+   # Each method from here to `-` gives a new PathList, made from the places already worked out
+@@ -97,31 +107,31 @@ class PathList
+   def select
+     return enum_for( :select ) { size } unless block_given?
+ 
+-    return derive( @places.select { |_place, path| yield( path ) } )
++    return derive( places.select { |_place, path| yield( path ) } )
+   end
+   alias filter select
+ 
+   def reject
+     return enum_for( :reject ) { size } unless block_given?
+ 
+-    return derive( @places.reject { |_place, path| yield( path ) } )
++    return derive( places.reject { |_place, path| yield( path ) } )
+   end
+ 
+   def sort
+-    return derive( @places.sort_by { |_place, path| path } ) unless block_given?
++    return derive( places.sort_by { |_place, path| path } ) unless block_given?
+ 
+-    return derive( @places.sort { |(_, a), (_, b)| yield( a, b ) } )
++    return derive( places.sort { |(_, a), (_, b)| yield( a, b ) } )
+   end
+ 
+   def sort_by
+     return enum_for( :sort_by ) { size } unless block_given?
+ 
+-    return derive( @places.sort_by { |_place, path| yield( path ) } )
++    return derive( places.sort_by { |_place, path| yield( path ) } )
+   end
+ 
+   # A list never repeats a file, so without a block this only copies
+   def uniq
+-    return block_given? ? derive( @places.uniq { |_place, path| yield( path ) } ) : dup
++    return block_given? ? derive( places.uniq { |_place, path| yield( path ) } ) : dup
+   end
+ 
+   def +(other)
+@@ -130,7 +140,7 @@ class PathList
+ 
+   def -(other)
+     gone = entries_of( other ).to_h
+-    return derive( @places.reject { |place, _path| gone.key?( place ) } )
++    return derive( places.reject { |place, _path| gone.key?( place ) } )
+   end
+ 
+   # Entry by entry and by place, with another PathList or an Array. An entry of the Array
+@@ -147,28 +157,29 @@ class PathList
+   end
+ 
+   def hash
+-    return [PathList, @places.keys].hash
++    return [PathList, places.keys].hash
+   end
+ 
+   protected
+ 
+-  attr_reader :places
++  def places = held.first
++  def paths  = held.last
+ 
+-  # Adds pairs of a place and a path, keeping the first path given for each place
+   def add(entries)
+     entries.each do |place, path|
+-      @paths << (@places[place] = path) unless @places.key?( place )
++      paths << (places[place] = path) unless places.key?( place )
+     end
+     return self
+   end
+ 
+   private
+ 
+-  # A dup or a clone has storage of its own
++  # The places and the paths this list holds
++  def held = @held
++
+   def initialize_copy(source)
+     super
+-    @places = @places.dup
+-    @paths  = @paths.dup
++    @held = [places.dup, paths.dup]
+   end
+ 
+   def derive(entries)
+@@ -180,7 +191,8 @@ class PathList
+     return paths.places.to_a if paths.is_a?( PathList )
+     raise ::ArgumentError, "#{paths.inspect} is not a list of paths" unless paths.respond_to?( :each ) && ListedPath.text_of( paths ).nil?
+ 
+-    return paths.enum_for( :each ).map { |path| ListedPath.of( path ) }
++    known = {}
++    return paths.enum_for( :each ).map { |path| ListedPath.of( path, known ) }
+   end
+ 
+ end
+diff --git a/lib/ceedling/paths/path_ref.rb b/lib/ceedling/paths/path_ref.rb
+new file mode 100644
+index 000000000..939fb535c
+--- /dev/null
++++ b/lib/ceedling/paths/path_ref.rb
+@@ -0,0 +1,350 @@
++# =========================================================================
++#   Ceedling - Test-Centered Build System for C
++#   ThrowTheSwitch.org
++#   Copyright (c) 2010-26 Mike Karlesky, Mark VanderVoord, & Greg Williams
++#   SPDX-License-Identifier: MIT
++# =========================================================================
++
++require 'ceedling/exceptions'
++require 'ceedling/filesystem/project_paths'
++require 'ceedling/filesystem/working_dir'
++
++# PROTOTYPE, throwaway. One path and every spelling of it.
++#
++class PathRef
++
++  SOURCES     = %i[config launcher directive include marker depfile list].freeze
++  # Sources whose text a person wrote in a project file, an option or a directive
++  AUTHORED    = %i[config launcher directive].freeze
++  CONTROL     = { 'a' => "\a", 'b' => "\b", 'f' => "\f", 'n' => "\n", 'r' => "\r", 't' => "\t", 'v' => "\v" }.freeze
++  C_ESCAPE    = /\\(?:([0-7]{1,3})|x([0-9A-Fa-f]+)|(.)|\z)/m
++  SIMPLE      = { '\\' => '\\', '"' => '"', "'" => "'", '?' => '?' }.freeze
++  INNER_CLIMB = %r{(?:\A|/)(?!\.\.?(?:/|\z))[^/]+/(?:.*/)?\.\.(?:/|\z)}
++
++  @lock    = Mutex.new
++
++  @reading = Mutex.new
++  @reals   = {}
++  @rules   = {}
++  @listed  = {}
++  @files   = {}
++  @table   = {}
++  @stats   = Hash.new( 0 )
++
++  class << self
++
++    attr_reader :stats
++
++    def of(text, base: nil, source: :config)
++      raise ::ArgumentError, "unknown source #{source.inspect}" unless SOURCES.include?( source )
++      return new( text, intake( text.to_s, source ), base, source )
++    end
++
++    # Every directory the probe was asked about, and whether its names fold
++    def probe_table = @table
++
++    def reset
++      @lock.synchronize { [@reals, @rules, @listed, @files, @table, @stats].each( &:clear ) }
++    end
++
++    # --- Intake ---
++
++    def intake(text, source)
++      text = unescape( text, source )
++      text = decoded( text ) if %i[marker depfile].include?( source )
++      text = text.tr( '\\', '/' ) if AUTHORED.include?( source ) || ProjectPaths::WINDOWS
++      return ProjectPaths.standardize( text ) if AUTHORED.include?( source )
++
++      return text.match?( %r{\A(?:[A-Za-z]:)?/+\z} ) ? text : text.sub( %r{(?<=.)/+\z}, '' )
++    end
++
++    def unescape(text, source)
++      case source
++      when :marker  then c_unescape( text )
++      when :depfile then make_unescape( text )
++      else text
++      end
++    end
++
++    # Bytes, since an octal escape can hold one byte of a longer character
++    def c_unescape(text)
++      return text unless text.include?( '\\' )
++
++      bytes = text.b.gsub( C_ESCAPE ) do |escape|
++        octal, hex, simple = $1, $2, $3
++        next ((octal ? octal.to_i( 8 ) : hex.to_i( 16 )) & 0xFF).chr if octal || hex
++        SIMPLE[simple] || CONTROL[simple] || escape
++      end
++      return bytes.force_encoding( text.encoding )
++    end
++
++    # What GCC writes: 2n+1 backslashes before a space or tab stand for n and the character,
++    # one alone before `#` is the escape and any before that are the name's own, `$$` is `$`
++    def make_unescape(text)
++      return text unless text.match?( /[\\$]/ )
++      bytes = text.b.gsub( /(\\+)([ \t#])/n ) { ($2 == '#' ? $1[1..] : '\\' * ($1.length / 2)) + $2 }.gsub( '$$', '$' )
++      return bytes.force_encoding( text.encoding )
++    end
++
++    # Compiler text as the file system's own encoding, where it is valid in it. Output read in
++    # binary, or under LANG=C, would otherwise equal no listed path that holds such a byte.
++    def decoded(text)
++      return text if text.encoding == Encoding::UTF_8 && text.valid_encoding?
++      utf8 = text.dup.force_encoding( Encoding::UTF_8 )
++      return utf8.valid_encoding? ? utf8 : text.b
++    end
++
++    # --- Spellings ---
++
++    # Absolute, an inner `..` taken after the link ahead of it, as the kernel takes it. The
++    # text keeps its links where that gives the same directory, so a file keeps its listed name.
++    def absolute(text, base: nil)
++      text = File.join( base.to_s, text ) if base && !ProjectPaths.absolute?( text )
++      return ProjectPaths.absolute( text ) if ProjectPaths::WINDOWS || !text.match?( INNER_CLIMB )
++
++      text = text.tr( '\\', '/' )
++      text = ProjectPaths.standardize( text ) if text.start_with?( '~' )
++      at   = ProjectPaths.absolute?( text ) ? '/' : ProjectPaths.working_dir
++      text.split( '/' ).each do |segment|
++        next if segment.empty? || segment == '.'
++        at = segment == '..' ? climb( at ) : File.join( at, segment )
++      end
++      return at
++    end
++
++    def climb(dir)
++      above = File.dirname( dir )
++      return above unless linked?( dir )
++      return File.dirname( real( dir ) )
++    end
++
++    # Whether `dir` is itself a link that leads anywhere
++    def linked?(dir)
++      @stats[:lstat] += 1
++      return File.symlink?( dir ) && File.exist?( dir )
++    end
++
++    # `absolute` with every link along its existing part followed. Each directory is asked about
++    # once, and a path asks one question beyond its directory. Remembered only for a path that
++    # exists, so a file, directory or link made later is read afresh.
++    def real(absolute)
++      known = @reals[absolute]
++      return known unless known.nil?
++
++      parent = File.dirname( absolute )
++      return absolute if parent == absolute
++
++      base  = real( parent )
++      found = own_spelling( absolute, parent, base )
++      return found.nil? ? below( base, parent, absolute ) : @lock.synchronize { @reals[absolute] = found.freeze }
++    end
++
++    # Where names fold, the disk alone knows the letter case it keeps. Elsewhere only a link
++    # leads away from its directory. Nil for what isn't there, a link that leads nowhere included.
++    def own_spelling(absolute, parent, base)
++      plain = !File.lstat( absolute ).symlink? && !folds?( base )
++      return plain ? below( base, parent, absolute ) : File.realpath( absolute )
++    rescue ::SystemCallError
++      return nil
++    end
++
++    def below(base, parent, absolute) = base == parent ? absolute : File.join( base, File.basename( absolute ) )
++
++    # Where a path lies: its directory as it really is, and its own name. A compiler finds a
++    # header by this, whether or not the name is a link.
++    def place(absolute) = within( real( File.dirname( absolute ) ), absolute )
++
++    # The one file a path names, its own link followed too. Only a link asks the disk for more.
++    def file(absolute) = File.symlink?( absolute ) ? real( absolute ) : place( absolute )
++
++    # `absolute`, a file, by its own name in `dir`, the real spelling of its directory
++    def within(dir, absolute) = dir == File.dirname( absolute ) ? absolute : File.join( dir, File.basename( absolute ) )
++
++    # What compares directories: the whole real spelling
++    def directory_key(absolute) = fold( real( absolute ) )
++
++    # The real spelling of the directory a list writes as `text`, or nil where none exists yet.
++    # Remembered by its text for each working directory, once the directory exists.
++    def listed_directory(text)
++      # An entry only ever goes from missing to final, so reading one needs no lock
++      here  = ProjectPaths.working_dir
++      table = @listed[here] || @lock.synchronize { @listed[here] ||= {} }
++      known = table[text]
++      return known unless known.nil?
++
++      # Tests composed side by side ask for the same directories at once, so one thread reads each
++      @reading.synchronize { table[text] || read_directory( table, text, yield( text ) ) }
++    end
++
++    # A directory ready to take a name: its key with a `/` behind, and whether its names fold
++    Listed = Struct.new( :head, :folds )
++
++    def read_directory(table, text, absolute)
++      dir   = real( absolute )
++      entry = Listed.new( slashed( fold( dir ) ), folds?( dir ) ).freeze
++      # One that isn't there yet is read afresh next time
++      return @reals.key?( absolute ) ? @lock.synchronize { table[text] = entry } : entry
++    end
++
++    def slashed(dir) = dir.end_with?( '/' ) ? dir : "#{dir}/".freeze
++
++    # The key of the file a list writes as `text`, which the block works out. Remembered once the
++    # file exists, so one made later is read afresh.
++    def listed_file(text, asked = text)
++      here  = ProjectPaths.working_dir
++      table = @files[here] || @lock.synchronize { @files[here] ||= {} }
++      known = table[text]
++      return known unless known.nil?
++
++      link  = link_at( asked )
++      found = yield( link )
++      @lock.synchronize { table[text] = found } if link == false || (link && File.exist?( asked ))
++      return found
++    end
++
++    # Whether `path` is itself a link, or nil where there is nothing
++    def link_at(path)
++      return File.lstat( path ).symlink?
++    rescue ::SystemCallError
++      return nil
++    end
++
++    # The key of an absolute spelling: the one file it names, each segment folded where the
++    # directory that holds it folds. So a case-keeping directory inside a folding one keeps its
++    # two names apart.
++    def key(absolute) = fold( file( absolute ) )
++
++    # A name changes only where its directory folds, so on most disks this gives the text back
++    def fold(path)
++      parent = File.dirname( path )
++      # A drive's letter has no case of its own
++      return ProjectPaths::WINDOWS ? path.downcase : path if parent == path
++
++      rule = @rules[parent] || rule_of( parent )
++      return path if !rule.folds && rule.head.nil?
++
++      name = File.basename( path )
++      return (rule.head || slashed( parent )) + (rule.folds ? name.downcase : name)
++    end
++
++    # How a directory changes the text of a path below it: its own key with a `/` behind, or nil
++    # where the key is the text itself, and whether its names fold. An entry only ever goes from
++    # missing to final, so reading one needs no lock.
++    Rule = Struct.new( :head, :folds )
++
++    def rule_of(dir)
++      keyed = fold( dir )
++      rule  = Rule.new( keyed == dir ? nil : slashed( keyed ), folds?( dir ) ).freeze
++      return rule unless File.directory?( dir )
++      return @lock.synchronize { @rules[dir] = rule }
++    end
++
++    # A lone name, compared by the rule of `dir`
++    def fold_name(name, dir: ProjectPaths.working_dir)
++      return folds?( dir ) ? name.downcase : name
++    end
++
++    # --- The case probe ---
++
++    # Whether names in `dir` fold case. A directory that can't tell takes its parent's answer.
++    # Remembered once the directory exists, so a key never changes as files land in it.
++    def folds?(dir)
++      known = @table[dir]
++      return known unless known.nil?
++
++      found = probe( dir )
++      if found.nil?
++        parent = File.dirname( dir )
++        found  = parent == dir ? ProjectPaths::WINDOWS : folds?( parent )
++        return found unless File.directory?( dir )
++        # Another disk has a rule of its own, and a wrong `keeps` only leaves two names apart
++        found = false if inherited_only?( dir, parent )
++      end
++      return @lock.synchronize { @table[dir] = found }
++    end
++
++    # Whether the disk opens `file` by `typed`, the end of its path in another letter case
++    def opens?(file, typed)
++      head = file[0, file.length - typed.length]
++      return fold( place( ProjectPaths.absolute( file ) ) ) == fold( place( ProjectPaths.absolute( head + typed ) ) )
++    end
++
++    # A name past ASCII tells only where its swapped spelling swaps back, which `ß` and `ı` don't
++    def swappable?(entry)
++      return entry.valid_encoding? && entry.swapcase != entry && entry.swapcase.swapcase == entry
++    end
++
++    def inherited_only?(dir, parent)
++      return File.stat( dir ).dev != File.stat( parent ).dev
++    rescue ::SystemCallError
++      return false
++    end
++
++    # The names in a directory, or nil where it can't be listed
++    def children(dir)
++      return Dir.children( dir )
++    rescue ::SystemCallError
++      return nil
++    end
++
++    # True, false, or nil where the directory isn't there or holds no name that can tell. The listing decides:
++    # a swapped name that is listed beside its twin is a file of its own, even where both are
++    # links to one file, hard or not. An inode alone would call that folding.
++    def probe(dir)
++      @stats[:probe] += 1
++      names = children( dir )
++      return nil if names.nil?
++      name  = names.find { |entry| entry.ascii_only? && entry.swapcase != entry }
++      name  = names.find { |entry| swappable?( entry ) } if name.nil?
++      return nil if name.nil?
++      return false if names.include?( name.swapcase )
++
++      File.lstat( File.join( dir, name.swapcase ) )
++      return true
++    rescue ::Errno::ENOENT
++      return false
++    rescue ::SystemCallError
++      return nil
++    end
++
++  end
++
++  attr_reader :written, :source
++
++  def initialize(written, text, base, source)
++    @written, @text, @base, @source = written.to_s.dup.freeze, text, base, source
++  end
++
++  # The text after intake, as later stages take it from a marker or a dependency file: as
++  # relative or absolute as the compiler wrote it, with an inner `..` taken by the `..` rule
++  def spelling
++    return @text unless @text.valid_encoding? && @text.match?( INNER_CLIMB )
++    return ProjectPaths.absolute?( @text ) ? absolute : relative
++  end
++
++  def absolute = @absolute ||= PathRef.absolute( listed( @text ), base: @base )
++  def real     = PathRef.real( absolute )
++  def relative = @relative ||= ProjectPaths.relative( absolute )
++  def key      = @key ||= PathRef.key( absolute )
++  def to_s     = relative
++  def inspect  = "#<PathRef #{relative} (written #{@written.inspect}, key #{key})>"
++  def ==(other) = other.is_a?( PathRef ) && key == other.key
++  alias eql? ==
++  def hash = key.hash
++
++  def build_subpath(roots: nil)
++    require 'ceedling/filesystem/build_subpath'
++    return BuildSubpath.encode( ProjectPaths.relative( File.dirname( real ) ), **(roots ? { roots: roots } : {}) )
++  end
++
++  private
++
++  # Text from a compiler or a list keeps its outer spaces, which ProjectPaths trims
++  def listed(text)
++    return text if AUTHORED.include?( @source )
++    # A list's `~/` is the home directory, as ListedPath has it. A compiler's is a directory.
++    text = "./#{text}" if text.match?( @source == :list ? /\A(?:\s|[+-]:)/ : /\A(?:\s|[+-]:|~)/ )
++    return text.match?( /\s\z/ ) ? "#{text}/." : text
++  end
++
++end
+diff --git a/lib/ceedling/plugins/plugin_manager.rb b/lib/ceedling/plugins/plugin_manager.rb
+index 3e88738bb..01927061f 100644
+--- a/lib/ceedling/plugins/plugin_manager.rb
++++ b/lib/ceedling/plugins/plugin_manager.rb
+@@ -11,6 +11,9 @@ class PluginManager
+ 
+   constructor :configurator, :plugin_manager_helper, :loginator, :reportinator, :system_wrapper
+ 
++  # Every plugin loaded so far, in the order the project enables them
++  def loaded_plugins = @plugin_objects
++
+   def setup
+     @build_fail_registry = {}
+     @plugin_objects = [] # List so we can preserve order
+diff --git a/lib/ceedling/preprocess/preprocessinator_bare_includes_extractor.rb b/lib/ceedling/preprocess/preprocessinator_bare_includes_extractor.rb
+index cca9a5d8f..5ad4d38a4 100644
+--- a/lib/ceedling/preprocess/preprocessinator_bare_includes_extractor.rb
++++ b/lib/ceedling/preprocess/preprocessinator_bare_includes_extractor.rb
+@@ -6,6 +6,7 @@
+ # =========================================================================
+ 
+ require 'ceedling/includes/includes'
++require 'ceedling/paths/path_ref'
+ 
+ ##
+ ## Bare Includes Preprocessor Make Rule Parsing
+@@ -50,17 +51,17 @@ require 'ceedling/includes/includes'
+ class PreprocessinatorBareIncludesExtractor
+ 
+     # Matcher for the first line of the make rule output
+-    MAKE_RULE_MATCHER = /^\S+\.o:\s+.+$/ unless const_defined?(:MAKE_RULE_MATCHER, false)  # <characters>.o: <characters>
++    MAKE_RULE_MATCHER = /^(?:\\.|[^\s\\])+\.o:\s+.+$/n unless const_defined?(:MAKE_RULE_MATCHER, false)  # <characters>.o: <characters>
+ 
+     # Matcher for the “phony“ make rule output lines for each #include dependency (.h, .c, etc.)
+     # Capture file name before the colon
+-    INCLUDE_MATCHER = /^(\S+\.\S+):\s*$/ unless const_defined?(:INCLUDE_MATCHER, false) # <characters>.<extension>:
++    INCLUDE_MATCHER = /^((?:\\.|[^\s\\])+\.(?:\\.|[^\s\\])+):\s*$/n unless const_defined?(:INCLUDE_MATCHER, false) # <characters>.<extension>:
+ 
+   def self.extract_includes(make_rules)
+     # One phony `<header>:` rule per #include dependency (.h, .c, ...). `scan` returns
+     # each single capture wrapped in its own array, hence the flatten; a header reached
+     # more than once (an include guard, say) is listed once.
+-    make_rules.scan( INCLUDE_MATCHER ).flatten.uniq.map { |filepath| Include.new( filepath ) }
++    make_rules.b.scan( INCLUDE_MATCHER ).flatten.uniq.map { |filepath| Include.new( PathRef.of( filepath, source: :depfile ).spelling ) }
+   end
+ end
+ 
+diff --git a/lib/ceedling/preprocess/preprocessinator_line_marker_includes_extractor.rb b/lib/ceedling/preprocess/preprocessinator_line_marker_includes_extractor.rb
+index c37487375..5e4d95c10 100644
+--- a/lib/ceedling/preprocess/preprocessinator_line_marker_includes_extractor.rb
++++ b/lib/ceedling/preprocess/preprocessinator_line_marker_includes_extractor.rb
+@@ -8,6 +8,7 @@
+ require 'ceedling/exceptions'
+ require 'ceedling/filesystem/path_matcher'
+ require 'ceedling/paths/matchinator'
++require 'ceedling/paths/path_ref'
+ require 'set'
+ require 'stringio'
+ 
+@@ -90,7 +91,7 @@ class PreprocessinatorLineMarkerIncludesExtractor
+   # original indentation (GH #1268) -- an indented `#include "x.h"` produces an indented
+   # `    # 1 "x.h" 1`, not the flush-left marker every OTHER marker GCC generates uses.
+   # Without this, such an include is silently missing from the extracted list entirely.
+-  LINE_MARKER_REGEX = /^\s*#\s+(\d+)\s+"([^"]+)"(?:\s+(\d+(?:\s+\d+)*))?$/ unless const_defined?(:LINE_MARKER_REGEX)
++  LINE_MARKER_REGEX = /^\s*#\s+(\d+)\s+"((?:\\.|[^"\\])+)"(?:\s+(\d+(?:\s+\d+)*))?$/n unless const_defined?(:LINE_MARKER_REGEX)
+ 
+   SYSTEM = :system  unless const_defined?(:SYSTEM)
+   USER   = :user    unless const_defined?(:USER)
+@@ -285,25 +286,7 @@ class PreprocessinatorLineMarkerIncludesExtractor
+   # the result is still absolute AND still carries a literal `..` segment -- a no-op
+   # for the ordinary, already-clean case.
+   def canonicalize_marker_path(path)
+-    resolved = PathMatcher.resolve_relative( path, anchor: '' )
+-    segments = Matchinator.segments( resolved )
+-
+-    # A relative result keeps only the leading .. segments naming a path above the
+-    # project root, which are already as collapsed as they can be
+-    return resolved unless segments.include?('..') and PathMatcher.absolute?( resolved )
+-
+-    # Absolute forms this can see: a leading "/" (Unix), or a drive letter
+-    # ("C:\..." / "C:/..."). Either way, remember the prefix so the collapsed
+-    # result stays just as absolute as it started -- neither form's own marker is
+-    # ever a bare relative path once resolve_relative has already left it untouched.
+-    drive_match = resolved.match(/\A([A-Za-z]:)[\\\/]/)
+-    prefix = drive_match ? "#{drive_match[1]}/" : '/'
+-    segments.shift if drive_match
+-
+-    collapsed = []
+-    segments.each { |segment| segment == '..' ? collapsed.pop : collapsed << segment }
+-
+-    "#{prefix}#{collapsed.join('/')}"
++    return PathRef.of( path, source: :marker ).spelling
+   end
+ 
+   def extract_entered_files(markers)
+diff --git a/lib/ceedling/quote_include_isolation.rb b/lib/ceedling/quote_include_isolation.rb
+index a8eefffed..a19f16ba9 100644
+--- a/lib/ceedling/quote_include_isolation.rb
++++ b/lib/ceedling/quote_include_isolation.rb
+@@ -61,7 +61,7 @@ class QuoteIncludeIsolator
+       return ['', ''] unless path.valid_encoding?
+ 
+       name = path.delete_suffix( ':' )
+-      return [name.gsub( /\\([ \t#])/ ) { $1 }.gsub( '$$', '$' ).tr( '\\', '/' ), path[name.length..].b]
++      return [PathRef.make_unescape( name ).then { |made| ProjectPaths::WINDOWS ? made.tr( '\\', '/' ) : made }, path[name.length..].b]
+     end
+ 
+     def escaped(path)
+diff --git a/lib/ceedling/rakefile.rb b/lib/ceedling/rakefile.rb
+index ada09ae61..df22af01b 100644
+--- a/lib/ceedling/rakefile.rb
++++ b/lib/ceedling/rakefile.rb
+@@ -113,7 +113,7 @@ begin
+   start_time = SystemWrapper.time_stopwatch_s()
+ 
+   # Tell all our plugins we're about to do something
+-  @ceedling[:plugin_manager].pre_build( start_time ) if CEEDLING_APPCFG.build_tasks?
++  @ceedling[:collectinator].early { @ceedling[:plugin_manager].pre_build( start_time ) } if CEEDLING_APPCFG.build_tasks?
+ 
+   # load rakefile component files (*.rake)
+   PROJECT_RAKEFILE_COMPONENT_FILES.each { |component| load(component) }
+@@ -122,6 +122,10 @@ begin
+   # The same RakeTaskRegistry instance built in bin/ is reused via CEEDLING_HANDOFF_OBJECTS.
+   @ceedling[:rake_task_registry].register_test_tasks( PROJECT_RAKEFILE_COMPONENT_FILES )
+   @ceedling[:rake_task_registry].register_release_tasks( PROJECT_RAKEFILE_COMPONENT_FILES )
++
++  # From here on a read comes from a task
++  @ceedling[:collectinator].loaded
++  @ceedling[:collectinator].confirm_entries if CEEDLING_APPCFG[:confirm_entries]
+ rescue StandardError => ex
+   boom_handler( @ceedling[:loginator], ex )
+   exit(1)
+diff --git a/lib/ceedling/rakefiles/base/tasks_filesystem.rake b/lib/ceedling/rakefiles/base/tasks_filesystem.rake
+index 6d859ba91..2dafb022b 100644
+--- a/lib/ceedling/rakefiles/base/tasks_filesystem.rake
++++ b/lib/ceedling/rakefiles/base/tasks_filesystem.rake
+@@ -83,7 +83,7 @@ namespace :paths do
+     desc "List all collected #{name} paths." if standard_paths.include?(name)
+     task(name.to_sym) do
+       loginator = @ceedling[:loginator]
+-      path_list = Object.const_get("COLLECTION_PATHS_#{name.upcase}")
++      path_list = @ceedling[:collectinator].preview( :test, warn: true ).fetch( :"collection_paths_#{name}" )
+       loginator.console( "\n#{name.capitalize} paths:#{' None' if path_list.size == 0}", LogLabels::TITLE )
+       if path_list.size > 0
+         path_list.sort.each {|path| loginator.console(" • #{path}") }
+@@ -102,7 +102,7 @@ namespace :files do
+     desc "List all collected #{category.chomp('s')} files."
+     task(category.chomp('s').to_sym) do
+       loginator = @ceedling[:loginator]
+-      files_list = Object.const_get("COLLECTION_ALL_#{category.upcase}")
++      files_list = @ceedling[:collectinator].preview( :test, warn: true ).fetch( :"collection_all_#{category}" )
+       loginator.console( "\n#{category.chomp('s').capitalize} files:#{' None' if files_list.size == 0}", LogLabels::TITLE )
+       if files_list.size > 0
+         files_list.sort.each { |filepath| loginator.console(" • #{filepath}") }
+diff --git a/lib/ceedling/rakefiles/release/rules_release.rake b/lib/ceedling/rakefiles/release/rules_release.rake
+index 7be71875e..a10091f2a 100644
+--- a/lib/ceedling/rakefiles/release/rules_release.rake
++++ b/lib/ceedling/rakefiles/release/rules_release.rake
+@@ -23,26 +23,20 @@ namespace RELEASE_SYM do
+   # Unadvertised Rake task to execute source file compilation in isolation.
+   # A source extension can be configured as more than one string, so a task name ending in
+   # any of them matches, rather than only the first/primary one.
+-  rule(/^#{RELEASE_COMPILE_TASK_ROOT}\S+(?:#{EXTENSION_SOURCE.pattern}|#{Regexp.escape(EXTENSION_CORE_SOURCE)})$/ => [ # compile task names by regex
+-      proc do |task_name|
+-        source = task_name.sub(/#{RELEASE_COMPILE_TASK_ROOT}/, '')
+-        @ceedling[:file_finder].find_source_file(source)
+-      end
+-  ]) do |compile|
++  rule(/^#{RELEASE_COMPILE_TASK_ROOT}\S+(?:#{EXTENSION_SOURCE.pattern}|#{Regexp.escape(EXTENSION_CORE_SOURCE)})$/) do |compile|
++    source = compile.name.sub(/#{RELEASE_COMPILE_TASK_ROOT}/, '')
++    @ceedling[:file_finder].preview_source_file( source )
+     @ceedling[:rake_wrapper][:prepare].invoke
+-    @ceedling[:release_invoker].setup_and_invoke( files: [compile.source] )
++    @ceedling[:release_invoker].setup_and_invoke( files: -> { [@ceedling[:file_finder].find_source_file( source )] } )
+   end
+ 
+   # Unadvertised Rake task to execute source file assembly in isolation
+   if (RELEASE_BUILD_USE_ASSEMBLY)
+-  rule(/^#{RELEASE_ASSEMBLE_TASK_ROOT}\S+#{EXTENSION_ASSEMBLY.pattern}$/ => [ # assemble task names by regex
+-      proc do |task_name|
+-        source = task_name.sub(/#{RELEASE_ASSEMBLE_TASK_ROOT}/, '')
+-        @ceedling[:file_finder].find_assembly_file(source)
+-      end
+-  ]) do |assemble|
++  rule(/^#{RELEASE_ASSEMBLE_TASK_ROOT}\S+#{EXTENSION_ASSEMBLY.pattern}$/) do |assemble|
++    source = assemble.name.sub(/#{RELEASE_ASSEMBLE_TASK_ROOT}/, '')
++    @ceedling[:file_finder].preview_assembly_file( source )
+     @ceedling[:rake_wrapper][:prepare].invoke
+-    @ceedling[:release_invoker].setup_and_invoke( files: [assemble.source] )
++    @ceedling[:release_invoker].setup_and_invoke( files: -> { [@ceedling[:file_finder].find_assembly_file( source )] } )
+   end
+   end
+ 
+diff --git a/lib/ceedling/rakefiles/tests/rules_tests.rake b/lib/ceedling/rakefiles/tests/rules_tests.rake
+index fb1e3441d..c87190eb9 100644
+--- a/lib/ceedling/rakefiles/tests/rules_tests.rake
++++ b/lib/ceedling/rakefiles/tests/rules_tests.rake
+@@ -7,20 +7,14 @@
+ 
+ namespace TEST_SYM do
+   # Use rules to increase efficiency for large projects (instead of iterating through all sources and creating defined tasks)
+-  rule(/^#{TEST_TASK_ROOT}\S+$/ => [ # Test task names by regex
+-      proc do |task_name|
+-        # Any directory typed ahead of the name (e.g. `test:unit/test_foo.c`) is kept, since it
+-        # tells one test from a same-named test elsewhere. See TestTaskName.
+-        test = TestTaskName.test_name( task_name, root: TEST_TASK_ROOT )
+-
+-        # Provide the filepath for the target test task back to the Rake task
+-        @ceedling[:file_finder].find_test_file_from_name( test )
+-      end
+-  ]) do |test|
++  rule(/^#{TEST_TASK_ROOT}\S+$/) do |task|
++    name = TestTaskName.test_name( task.name, root: TEST_TASK_ROOT )
++    # A tie stops here. A miss is looked for again once the hooks have run.
++    @ceedling[:file_finder].preview_test_file( name )
+     # Do essential Rake-based set up
+     @ceedling[:rake_wrapper][:prepare].invoke
+ 
+     # Execute the test task
+-    @ceedling[:test_invoker].setup_and_invoke(tests: [test.source], options: [])
++    @ceedling[:test_invoker].setup_and_invoke(tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] }, options: [])
+   end
+ end
+diff --git a/lib/ceedling/rakefiles/tests/rules_tests_generate.rake b/lib/ceedling/rakefiles/tests/rules_tests_generate.rake
+index fcc25f558..8904b8189 100644
+--- a/lib/ceedling/rakefiles/tests/rules_tests_generate.rake
++++ b/lib/ceedling/rakefiles/tests/rules_tests_generate.rake
+@@ -19,36 +19,27 @@ require 'ceedling/constants'
+ namespace GEN_SYM do
+ 
+   # Use a rule to increase efficiency for large projects (instead of iterating through all sources and creating defined tasks)
+-  rule(/^#{GENERATE_MOCKS_TASK_ROOT}\S+$/ => [ # Task names by regex
+-      proc do |task_name|
+-        # Any directory typed ahead of the name (e.g. `gen:mocks:unit/foo.c`) is kept, since it
+-        # tells one test from a same-named test elsewhere. See TestTaskName.
+-        test = TestTaskName.test_name( task_name, root: GENERATE_MOCKS_TASK_ROOT )
+-
+-        # Provide the filepath for the target test task back to the Rake task
+-        @ceedling[:file_finder].find_test_file_from_name( test )
+-      end
+-  ]) do |test|
++  rule(/^#{GENERATE_MOCKS_TASK_ROOT}\S+$/) do |task|
++    name = TestTaskName.test_name( task.name, root: GENERATE_MOCKS_TASK_ROOT )
++    # A tie stops here. A miss is looked for again once the hooks have run.
++    @ceedling[:file_finder].preview_test_file( name )
+     # Do essential Rake-based set up
+     @ceedling[:rake_wrapper][:prepare].invoke
+ 
+     # Generate just this one test's mocks
+-    @ceedling[:test_invoker].setup_and_invoke(tests: [test.source], options: [:mocking])
++    @ceedling[:test_invoker].setup_and_invoke(tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] }, options: [:mocking])
+   end
+ 
+   # Use a rule to increase efficiency for large projects (instead of iterating through all sources and creating defined tasks)
+-  rule(/^#{GENERATE_TEST_RUNNER_TASK_ROOT}\S+$/ => [ # Task names by regex
+-      proc do |task_name|
+-        test = TestTaskName.test_name( task_name, root: GENERATE_TEST_RUNNER_TASK_ROOT )
+-
+-        @ceedling[:file_finder].find_test_file_from_name( test )
+-      end
+-  ]) do |test|
++  rule(/^#{GENERATE_TEST_RUNNER_TASK_ROOT}\S+$/) do |task|
++    name = TestTaskName.test_name( task.name, root: GENERATE_TEST_RUNNER_TASK_ROOT )
++    # A tie stops here. A miss is looked for again once the hooks have run.
++    @ceedling[:file_finder].preview_test_file( name )
+     # Do essential Rake-based set up
+     @ceedling[:rake_wrapper][:prepare].invoke
+ 
+     # Generate just this one test's mocks and runner
+-    @ceedling[:test_invoker].setup_and_invoke(tests: [test.source], options: [:test_runner])
++    @ceedling[:test_invoker].setup_and_invoke(tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] }, options: [:test_runner])
+   end
+ 
+ end
+diff --git a/lib/ceedling/rakefiles/tests/tasks_tests.rake b/lib/ceedling/rakefiles/tests/tasks_tests.rake
+index 629ac71d5..bb78baa76 100644
+--- a/lib/ceedling/rakefiles/tests/tasks_tests.rake
++++ b/lib/ceedling/rakefiles/tests/tasks_tests.rake
+@@ -35,28 +35,30 @@ namespace TEST_SYM do
+ 
+   desc "Run tests by matching regular expression pattern."
+   task :pattern, [:regex] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if (test =~ /#{args.regex}/) }
++      COLLECTION_ALL_TESTS.each { |test| matches << test if (test =~ /#{args.regex}/) }
++      next matches unless matches.empty?
+ 
+-    if (matches.size > 0)
+-      @ceedling[:test_invoker].setup_and_invoke(tests: matches, options: [])
+-    else
+       @ceedling[:loginator].log( "Found no tests matching pattern /#{args.regex}/", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke(tests: select, options: [])
+   end
+ 
+   desc "Run tests whose test path contains [dir] or [dir] substring."
+   task :path, [:dir] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr("\\", '/')) }
++      COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr("\\", '/')) }
++      next matches unless matches.empty?
+ 
+-    if (matches.size > 0)
+-      @ceedling[:test_invoker].setup_and_invoke(tests: matches, options: [])
+-    else
+       @ceedling[:loginator].log( "Found no tests including the given path or path component", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke(tests: select, options: [])
+   end
+ 
+ end
+diff --git a/lib/ceedling/release_invoker/release_build_planner.rb b/lib/ceedling/release_invoker/release_build_planner.rb
+index 8ac8ce65b..92bd8007e 100644
+--- a/lib/ceedling/release_invoker/release_build_planner.rb
++++ b/lib/ceedling/release_invoker/release_build_planner.rb
+@@ -24,7 +24,8 @@ class ReleaseBuildPlanner
+     :flaginator,
+     :defineinator,
+     :file_path_utils,
+-    :file_wrapper
++    :file_wrapper,
++    :linked_files
+   )
+ 
+   # files: nil for a full release build (every configured release source, plus
+@@ -34,11 +35,13 @@ class ReleaseBuildPlanner
+   def plan(state, files: nil)
+     tailor_release_tools()
+ 
++    state.search_paths = @configurator.collection_paths_include.to_a
++
+     # A link-only name is no source of its own. Placed apart from the sources, one naming
+     # the object a source builds to joins it rather than colliding with it.
+     sources, link_only =
+       if files.nil?
+-        [@configurator.collection_release_build_input, @configurator.collection_release_artifact_extra_link_objects]
++        [@linked_files.sources( @configurator.collection_release_build_input, search: state.search_paths ), @configurator.collection_release_artifact_extra_link_objects]
+       else
+         [files.dup, []]
+       end
+@@ -48,7 +51,6 @@ class ReleaseBuildPlanner
+     state.assemble_flags  = @flaginator.flag_down( context: RELEASE_SYM, operation: OPERATION_ASSEMBLE_SYM )
+     state.link_flags      = @flaginator.flag_down( context: RELEASE_SYM, operation: OPERATION_LINK_SYM )
+     state.defines         = @defineinator.defines( subkey: RELEASE_SYM )
+-    state.search_paths    = @configurator.collection_paths_include
+   end
+ 
+   private
+diff --git a/lib/ceedling/release_invoker/release_invoker.rb b/lib/ceedling/release_invoker/release_invoker.rb
+index 3a1534d7a..8d1899cb6 100644
+--- a/lib/ceedling/release_invoker/release_invoker.rb
++++ b/lib/ceedling/release_invoker/release_invoker.rb
+@@ -1,10 +1,8 @@
+-# =========================================================================
+-#   Ceedling - Test-Centered Build System for C
++# ==================================================================#   Ceedling - Test-Centered Build System for C
+ #   ThrowTheSwitch.org
+ #   Copyright (c) 2010-26 Mike Karlesky, Mark VanderVoord, & Greg Williams
+ #   SPDX-License-Identifier: MIT
+-# =========================================================================
+-
++# ==================================================================
+ require 'ceedling/constants'
+ require 'ceedling/release_invoker/release_invoker_types'
+ 
+@@ -25,7 +23,8 @@ class ReleaseInvoker
+     :loginator,
+     :batchinator,
+     :release_build_planner,
+-    :release_build_executor
++    :release_build_executor,
++    :collectinator
+   )
+ 
+   # files: nil for a full release build; an Array of one filepath to scope down
+@@ -34,8 +33,34 @@ class ReleaseInvoker
+   # linking or touching artifacts, e.g. for quick syntax/compile-error checking
+   # during development.
+   def setup_and_invoke(files: nil)
++    @collectinator.build( :release ) { invoke( files: files ) }
++  end
++
++  def invoke(files:)
+     timestamp_s = SystemWrapper.time_stopwatch_s()
+     @plugin_manager.pre_release_build( timestamp_s )
++    PathRef.reset
++    begin
++      run( files )
++    rescue StandardError => stopped
++      raise
++    ensure
++      @collectinator.settle
++      second_hook( stopped ) { @plugin_manager.post_release_build( SystemWrapper.time_stopwatch_s() ) }
++    end
++  end
++
++  # A hook's fault never hides why the build stopped
++  def second_hook(stopped)
++    yield
++  rescue StandardError => ex
++    raise if stopped.nil?
++    @loginator.log( ex.message, Verbosity::ERRORS, LogLabels::EXCEPTION )
++  end
++
++  def run(files)
++    @collectinator.point
++    files = files.call if files.is_a?( Proc )
+ 
+     @dependinator.open( identifier: :release )
+ 
+@@ -71,7 +96,6 @@ class ReleaseInvoker
+       # entries for targets it didn't see this time -- mirrors TestInvoker's
+       # own :refresh_dependencies precedent for test:all vs. a partial build.
+       @dependinator.flush( refresh_dependencies: files.nil? )
+-      @plugin_manager.post_release_build( SystemWrapper.time_stopwatch_s() )
+     end
+   end
+ 
+diff --git a/lib/ceedling/setupinator.rb b/lib/ceedling/setupinator.rb
+index 2dfc4b4af..4630e727c 100644
+--- a/lib/ceedling/setupinator.rb
++++ b/lib/ceedling/setupinator.rb
+@@ -205,6 +205,10 @@ private
+ 
+     # Any other command, such as one that lists files, may run beside a build, whose list
+     # it leaves alone.
++    @configurator.collectinator.on_point = -> { publish_build_roots( app_cfg ) }
++  end
++
++  def publish_build_roots(app_cfg)
+     (app_cfg[:build_tasks?] ? @file_path_utils.publish_build_roots : @file_path_utils.build_roots.entries).each { |root, marker| @loginator.log( "#{marker} ➡️ #{root}", Verbosity::DEBUG ) }
+   end
+ 
+@@ -225,6 +229,8 @@ private
+       @configurator.build_supplement( config_hash, env )
+     end
+ 
++    @configurator.collectinator.entries_from( @plugin_manager.loaded_plugins.select { |plugin| plugin.respond_to?( :path_entries ) }.flat_map( &:path_entries ) )
++
+     # Inject dependencies for plugin needs
+     @plugin_reportinator.set_system_objects( @ceedling )
+   end
+diff --git a/lib/ceedling/test_context_extractor.rb b/lib/ceedling/test_context_extractor.rb
+index 842eab9eb..5de4fdc0a 100644
+--- a/lib/ceedling/test_context_extractor.rb
++++ b/lib/ceedling/test_context_extractor.rb
+@@ -6,6 +6,7 @@
+ # =========================================================================
+ 
+ require 'ceedling/exceptions'
++require 'ceedling/reportinator'
+ require 'ceedling/diagnostics/step_outcome'
+ require 'ceedling/partials/partials'
+ require 'ceedling/filesystem/file_path_utils'
+@@ -93,12 +94,12 @@ class TestContextExtractor
+     @parsing_parcels.code_lines( input ) do |line|
+       if args.include?( Context::BUILD_DIRECTIVE_INCLUDE_PATHS )
+         # Scan for build directives: TEST_INCLUDE_PATH()
+-        include_paths += extract_build_directive_include_paths( line )
++        include_paths += extract_build_directive_include_paths( line, filepath )
+       end
+ 
+       if args.include?( Context::BUILD_DIRECTIVE_SOURCE_FILES )
+         # Scan for build directives: TEST_SOURCE_FILE()
+-        source_extras += extract_build_directive_source_files( line )
++        source_extras += extract_build_directive_source_files( line, filepath )
+       end
+ 
+       if args.include?( Context::INCLUDES )
+@@ -311,7 +312,7 @@ class TestContextExtractor
+   def ingest_build_directive_include_paths(filepath, include_paths)
+     return if include_paths.empty?
+ 
+-    include_paths = include_paths.map { |path| ProjectPaths.canonical( path ) }
++    include_paths = include_paths.map { |path| ProjectPaths.relative( PathRef.real( PathRef.absolute( path ) ) ) }
+     key = form_file_key( filepath )
+ 
+     @lock.synchronize do
+@@ -402,30 +403,41 @@ class TestContextExtractor
+     debug_log_list( "Test cases with line numbers found", filepath, test_cases )
+   end
+ 
+-  def extract_build_directive_source_files(line)
++  def extract_build_directive_source_files(line, filepath)
+     source_extras = []
+ 
+     # Look for TEST_SOURCE_FILE("<*>") statement
+     results = line.scan(PATTERNS::TEST_SOURCE_FILE)
+     results.each do |result|
+-      source_extras << FilePathUtils.standardize_in_place( result[0] )
++      source_extras << directive_path( 'TEST_SOURCE_FILE', result[0], filepath )
+     end
+ 
+     return source_extras
+   end
+ 
+-  def extract_build_directive_include_paths(line)
++  def extract_build_directive_include_paths(line, filepath)
+     include_paths = []
+ 
+     # Look for TEST_INCLUDE_PATH("<*>") statements
+     results = line.scan(PATTERNS::TEST_INCLUDE_PATH)
+     results.each do |result|
+-      include_paths << FilePathUtils.standardize_in_place( result[0] )
++      include_paths << directive_path( 'TEST_INCLUDE_PATH', result[0], filepath )
+     end
+ 
+     return include_paths
+   end
+ 
++  # The path a directive names, read as `:paths` reads one: a backslash, alone or doubled, is a
++  # separator. So `\"` can't be part of a path, as a quote in a name would need.
++  def directive_path(directive, text, filepath)
++    return FilePathUtils.standardize_in_place( text.gsub( /(?<=.)\\\\/, '/' ) ) unless text.include?( '\\"' )
++
++    raise CeedlingException.new( Reportinator.generate_guidance(
++      lead:    "'#{filepath}' can't be built. #{directive}(\"#{text}\") holds \\\", and Ceedling can't read a quote in a build directive's path.",
++      options: 'Rename the file or directory so its path holds no ".'
++    ) )
++  end
++
+   def _extract_includes(line)
+     includes = []
+ 
+diff --git a/lib/ceedling/test_invoker/derived_search_path_notices.rb b/lib/ceedling/test_invoker/derived_search_path_notices.rb
+index 04fe7ef6b..827642531 100644
+--- a/lib/ceedling/test_invoker/derived_search_path_notices.rb
++++ b/lib/ceedling/test_invoker/derived_search_path_notices.rb
+@@ -8,6 +8,7 @@
+ require 'set'
+ require 'ceedling/constants'
+ require 'ceedling/filesystem/project_paths'
++require 'ceedling/paths/path_ref'
+ 
+ # The NOTICE for each search path a test's #includes imply. Each directory is logged once
+ # a build, however many tests need it, naming the first.
+@@ -39,8 +40,7 @@ class DerivedSearchPathNotices
+ 
+   # Windows compares paths without regard to case
+   def location(path)
+-    absolute = ProjectPaths.absolute( path )
+-    return ProjectPaths::WINDOWS ? absolute.downcase : absolute
++    return PathRef.key( ProjectPaths.absolute( path ) )
+   end
+ 
+ end
+diff --git a/lib/ceedling/test_invoker/test_build_executor.rb b/lib/ceedling/test_invoker/test_build_executor.rb
+index e54227cda..9ebf31314 100644
+--- a/lib/ceedling/test_invoker/test_build_executor.rb
++++ b/lib/ceedling/test_invoker/test_build_executor.rb
+@@ -1743,21 +1743,21 @@ class TestBuildExecutor
+   end
+ 
+   def unity_search_paths()
+-    @configurator.collection_paths_support + [PROJECT_BUILD_VENDOR_UNITY_PATH]
++    @configurator.collection_paths_support.to_a + [PROJECT_BUILD_VENDOR_UNITY_PATH]
+   end
+ 
+   def cmock_search_paths()
+-    paths = @configurator.collection_paths_support + [PROJECT_BUILD_VENDOR_UNITY_PATH, PROJECT_BUILD_VENDOR_CMOCK_PATH]
++    paths = @configurator.collection_paths_support.to_a + [PROJECT_BUILD_VENDOR_UNITY_PATH, PROJECT_BUILD_VENDOR_CMOCK_PATH]
+     paths << PROJECT_BUILD_VENDOR_CEXCEPTION_PATH if @configurator.project_use_exceptions
+     paths
+   end
+ 
+   def cexception_search_paths()
+-    @configurator.collection_paths_support + [PROJECT_BUILD_VENDOR_CEXCEPTION_PATH]
++    @configurator.collection_paths_support.to_a + [PROJECT_BUILD_VENDOR_CEXCEPTION_PATH]
+   end
+ 
+   def support_file_search_paths(search_paths)
+-    paths = search_paths + @configurator.collection_paths_support + [PROJECT_BUILD_VENDOR_UNITY_PATH]
++    paths = search_paths + @configurator.collection_paths_support.to_a + [PROJECT_BUILD_VENDOR_UNITY_PATH]
+     paths << PROJECT_BUILD_VENDOR_CMOCK_PATH      if @configurator.project_use_mocks
+     paths << PROJECT_BUILD_VENDOR_CEXCEPTION_PATH if @configurator.project_use_exceptions
+     paths
+diff --git a/lib/ceedling/test_invoker/test_invoker.rb b/lib/ceedling/test_invoker/test_invoker.rb
+index 214907b8e..a5fc6b7d6 100644
+--- a/lib/ceedling/test_invoker/test_invoker.rb
++++ b/lib/ceedling/test_invoker/test_invoker.rb
+@@ -1,10 +1,8 @@
+-# =========================================================================
+-#   Ceedling - Test-Centered Build System for C
++# ==================================================================#   Ceedling - Test-Centered Build System for C
+ #   ThrowTheSwitch.org
+ #   Copyright (c) 2010-26 Mike Karlesky, Mark VanderVoord, & Greg Williams
+ #   SPDX-License-Identifier: MIT
+-# =========================================================================
+-
++# ==================================================================
+ require 'ceedling/constants'
+ require 'ceedling/test_invoker/test_invoker_types'
+ 
+@@ -26,7 +24,11 @@ class TestInvoker
+     :loginator,
+     :verbosinator,
+     :test_pipeline_manager,
+-    :include_pathinator
++    :include_pathinator,
++    :collectinator,
++    :linked_files,
++    :file_path_utils,
++    :file_wrapper
+   )
+ 
+   def setup
+@@ -40,9 +42,48 @@ class TestInvoker
+   # Runs the test-build pipeline for the given tests. `options:` is a flat Array of
+   # Symbols controlling pipeline behavior -- see TestPipelineManager for the full set
+   # of recognized flags and their effect on the stage sequence.
++  # `tests` may be a lambda, called once the hook has fired. It gives nil for nothing to run.
+   def setup_and_invoke(tests:, context: TEST_SYM, options: [])
++    @collectinator.build( :test ) { invoke( tests: tests, context: context, options: options ) }
++  end
++
++  def invoke(tests:, context:, options:)
+     timestamp_s = SystemWrapper.time_stopwatch_s()
+     @plugin_manager.pre_test_build( context, timestamp_s )
++    PathRef.reset
++    @ran = false
++    begin
++      run( tests: tests, context: context, options: options )
++    rescue StandardError => stopped
++      raise
++    ensure
++      @collectinator.settle
++      second_hook( stopped ) { @plugin_manager.post_test_build( context, SystemWrapper.time_stopwatch_s() ) }
++    end
++  end
++
++  # Whether the last build got as far as its tests
++  def ran? = @ran
++
++  # A hook's fault never hides why the build stopped
++  def second_hook(stopped)
++    yield
++  rescue StandardError => ex
++    raise if stopped.nil?
++    @loginator.log( ex.message, Verbosity::ERRORS, LogLabels::EXCEPTION )
++  end
++
++  def run(tests:, context:, options:)
++    @state = PipelineState.new( tests: [], testables: {}, context: context, options: options, partials_headers: [], partials_sources: [], mocks_list: [], objects_list: [], lock: Mutex.new )
++    @collectinator.point
++    tests = tests.call if tests.is_a?( Proc )
++    return if tests.nil?
++
++    asked = tests
++    tests = @linked_files.tests( asked )
++    forget_results( asked.to_a - tests.to_a, kept: tests, context: context )
++
++    @ran = true
+ 
+     # After the hook, so a header it writes is listed, and once per run, so a later run in
+     # the same process lists every search path afresh
+@@ -75,7 +116,18 @@ class TestInvoker
+       @loginator.log_debug_backtrace( ex )
+     ensure
+       @dependinator.flush( refresh_dependencies: options.include?(:refresh_dependencies) )
+-      @plugin_manager.post_test_build( context, SystemWrapper.time_stopwatch_s() )
++    end
++  end
++
++  # Deletes what an earlier run of each test left, so no report counts a test this build leaves
++  # out. The same glob as a test's own run uses.
++  def forget_results(tests, kept:, context:)
++    return if tests.empty?
++
++    names = tests.map { |file| @file_path_utils.form_test_name( file ) } - kept.map { |file| @file_path_utils.form_test_name( file ) }
++    names.each do |name|
++      results = @file_path_utils.form_test_results_path( name, context: context )
++      @file_wrapper.rm_f( Dir.glob( FilePathUtils.glob( results, File.basename( name ) + '.*' ) ) )
+     end
+   end
+ 
+diff --git a/lib/ceedling/test_invoker/test_search_paths.rb b/lib/ceedling/test_invoker/test_search_paths.rb
+index d0ba7b3cc..beec5e015 100644
+--- a/lib/ceedling/test_invoker/test_search_paths.rb
++++ b/lib/ceedling/test_invoker/test_search_paths.rb
+@@ -9,6 +9,8 @@
+ # directories come first, so a test's mocks and Partials shadow the real headers they
+ # stand in for, then TEST_INCLUDE_PATH() entries, then the project's configured paths,
+ # then the directories the test's #includes imply for headers no search path lists.
++require 'ceedling/paths/listed_path'
++
+ class TestSearchPaths
+ 
+   constructor :configurator, :include_pathinator, :test_context_extractor
+@@ -17,13 +19,13 @@ class TestSearchPaths
+   # the flat mock root. They default to the Testable's own.
+   def compose(testable, mock_search_paths = testable.mock_search_paths)
+     filepath = testable.filepath
+-    return (generated_paths( filepath, testable.paths, mock_search_paths ) + configured_paths( filepath ) + testable.derived_search_paths).uniq
++    return distinct( generated_paths( filepath, testable.paths, mock_search_paths ) + configured_paths( filepath ) + testable.derived_search_paths )
+   end
+ 
+   # The paths a test's real headers are found through: its search paths without the
+   # directories its mocks and Partials are generated in
+   def header_paths(testable)
+-    return (configured_paths( testable.filepath ) + testable.derived_search_paths).uniq
++    return distinct( configured_paths( testable.filepath ) + testable.derived_search_paths )
+   end
+ 
+   # The paths mock preprocessing reads a mocked header through: the header paths with the test's
+@@ -31,7 +33,7 @@ class TestSearchPaths
+   # are preprocessed, so they are current then. The mock directories hold CMock's copies of headers,
+   # which mock generation brings up to date only afterward, so they are left out.
+   def mock_preprocess_paths(testable)
+-    return (partial_paths( testable.filepath, testable.paths ) + header_paths( testable )).uniq
++    return distinct( partial_paths( testable.filepath, testable.paths ) + header_paths( testable ) )
+   end
+ 
+   # Sets a test's mock search paths and composes its search paths around them. `lock`
+@@ -65,13 +67,18 @@ class TestSearchPaths
+   def configured_paths(filepath)
+     return @include_pathinator.lookup_test_directive_include_paths( filepath ) +
+            @include_pathinator.collect_test_include_paths() +
+-           @configurator.collection_paths_support +
++           @configurator.collection_paths_support.to_a +
+            @configurator.collection_paths_include +
+            @configurator.collection_paths_libraries +
+            @configurator.collection_paths_vendor +
+            @configurator.collection_paths_test_toolchain_include
+   end
+ 
++  # One directory once, by the first spelling listed
++  def distinct(paths)
++    return paths.uniq.uniq { |path| ListedPath.place_of( "#{path}/" )&.head || PathRef.slashed( PathRef.directory_key( ProjectPaths.absolute( path ) ) ) }
++  end
++
+   # Every Partialized module's own directory below this test's Partials root.
+   #
+   # A generated Partial is only findable by the compiler via a search path pointing
+diff --git a/lib/ceedling/test_invoker/test_source_file_locator.rb b/lib/ceedling/test_invoker/test_source_file_locator.rb
+index 92c57b011..ce9fecd95 100644
+--- a/lib/ceedling/test_invoker/test_source_file_locator.rb
++++ b/lib/ceedling/test_invoker/test_source_file_locator.rb
+@@ -28,7 +28,8 @@ class TestSourceFileLocator
+     if answer.nil?
+       # Called only to raise over the letter case. It knows generated files too, which no
+       # directive can name.
+-      @file_finder.find_build_input_file( filepath: entry.text, complain: :ignore, context: context )
++      found = @file_finder.find_build_input_file( filepath: entry.text, complain: :ignore, context: context )
++      @file_finder.refuse_slip( entry.text, found )
+       return nil
+     end
+ 
+diff --git a/lib/ceedling/tools/tool_executor.rb b/lib/ceedling/tools/tool_executor.rb
+index d304872fa..0bef7f5a5 100644
+--- a/lib/ceedling/tools/tool_executor.rb
++++ b/lib/ceedling/tools/tool_executor.rb
+@@ -7,6 +7,7 @@
+ 
+ require 'ceedling/constants'
+ require 'ceedling/exceptions'
++require 'ceedling/paths/path_list'
+ require 'benchmark'
+ 
+ class ToolExecutor
+@@ -204,7 +205,7 @@ class ToolExecutor
+ 
+     # Handle array or anything else passed into method to be expanded in place of replacement operators
+     case (to_process)
+-      when Array then to_process.each {|value| build_string.concat( "#{substitute( element, match, value )} " ) } if (to_process.size > 0)
++      when Array, PathList then to_process.each {|value| build_string.concat( "#{substitute( element, match, value )} " ) } if (to_process.size > 0)
+       else build_string.concat( substitute( element, match, to_process ) )
+     end
+ 
+diff --git a/plugins/bullseye/bullseye.rake b/plugins/bullseye/bullseye.rake
+index b091c78bd..1d501d2d2 100755
+--- a/plugins/bullseye/bullseye.rake
++++ b/plugins/bullseye/bullseye.rake
+@@ -50,49 +50,46 @@ namespace BULLSEYE_SYM do
+ 
+   desc 'Run tests by matching regular expression pattern.'
+   task :pattern, [:regex] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    # Compile the user's pattern once rather than once per test in the collection
+-    pattern = Regexp.new( args.regex )
++      # Compile the user's pattern once rather than once per test in the collection
++      pattern = Regexp.new( args.regex )
+ 
+-    COLLECTION_ALL_TESTS.each do |test|
+-      matches << test if test.match?( pattern )
+-    end
++      COLLECTION_ALL_TESTS.each do |test|
++        matches << test if test.match?( pattern )
++      end
++      next matches unless matches.empty?
+ 
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke( tests:matches, context:BULLSEYE_SYM, options:{ force_run: false }.merge(TOOL_COLLECTION_BULLSEYE_TASKS) )
+-    else
+       @ceedling[:loginator].log("\nFound no tests matching pattern /#{args.regex}/.")
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context:BULLSEYE_SYM, options:{ force_run: false }.merge(TOOL_COLLECTION_BULLSEYE_TASKS) )
+   end
+ 
+   desc 'Run tests whose test path contains [dir] or [dir] substring.'
+   task :path, [:dir] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    COLLECTION_ALL_TESTS.each do |test|
+-      matches << test if File.dirname(test).include?(args.dir.tr('\\', '/'))
+-    end
++      COLLECTION_ALL_TESTS.each do |test|
++        matches << test if File.dirname(test).include?(args.dir.tr('\\', '/'))
++      end
++      next matches unless matches.empty?
+ 
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke( tests:matches, context:BULLSEYE_SYM, options:{ force_run: false }.merge(TOOL_COLLECTION_BULLSEYE_TASKS) )
+-    else
+       @ceedling[:loginator].log( 'Found no tests including the given path or path component', Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context:BULLSEYE_SYM, options:{ force_run: false }.merge(TOOL_COLLECTION_BULLSEYE_TASKS) )
+   end
+ 
+   # Use a rule to increase efficiency for large projects
+-  rule(/^#{BULLSEYE_TASK_ROOT}\S+$/ => [ # bullseye test tasks by regex
+-     proc do |task_name|
+-        # Any directory typed ahead of the name is kept. See TestTaskName.
+-        test = TestTaskName.test_name( task_name, root: BULLSEYE_TASK_ROOT )
+-
+-        # Provide the filepath for the target test task back to the Rake task
+-        @ceedling[:file_finder].find_test_file_from_name( test )
+-     end
+-   ]) do |test|
++  rule(/^#{BULLSEYE_TASK_ROOT}\S+$/) do |task|
++    name = TestTaskName.test_name( task.name, root: BULLSEYE_TASK_ROOT )
++    # A tie stops here. A miss is looked for again once the hooks have run.
++    @ceedling[:file_finder].preview_test_file( name )
+     @ceedling[:rake_wrapper][:prepare].invoke
+-    @ceedling[:test_invoker].setup_and_invoke( tests:[test.source], context:BULLSEYE_SYM, options:TOOL_COLLECTION_BULLSEYE_TASKS )
++    @ceedling[:test_invoker].setup_and_invoke( tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] }, context:BULLSEYE_SYM, options:TOOL_COLLECTION_BULLSEYE_TASKS )
+   end
+ 
+   # Only defined when :untested_sources is ':compile' — lets a user iterate on getting
+diff --git a/plugins/bullseye/lib/bullseye.rb b/plugins/bullseye/lib/bullseye.rb
+index bbaa0239f..a64c90ec7 100755
+--- a/plugins/bullseye/lib/bullseye.rb
++++ b/plugins/bullseye/lib/bullseye.rb
+@@ -239,7 +239,7 @@ class Bullseye < Plugin
+         filename     = File.basename(filepath)
+         object       = @ceedling[:file_path_utils].form_test_object_filepath( filepath, context: BULLSEYE_SYM )
+         dependencies = @ceedling[:file_path_utils].form_test_dependencies_filepath( object, context: BULLSEYE_SYM )
+-        search_paths = @configurator.collection_paths_include
++        search_paths = @configurator.collection_paths_include.to_a
+         # Defines and flags resolve as a tested source's do, against this source's filepath
+         flags        = @ceedling[:test_build_setup].flags( context: BULLSEYE_SYM, operation: OPERATION_COMPILE_SYM, filepath: filepath )
+         defines      = @ceedling[:test_build_setup].context_defines( context: BULLSEYE_SYM, filepath: filepath )
+diff --git a/plugins/cppcheck/cppcheck.rake b/plugins/cppcheck/cppcheck.rake
+index ef0c2bf1f..e26744ec9 100644
+--- a/plugins/cppcheck/cppcheck.rake
++++ b/plugins/cppcheck/cppcheck.rake
+@@ -19,6 +19,7 @@ CLOBBER.include( FilePathUtils.glob( CPPCHECK_BUILD_PATH, '**/*' ) )
+ # suppression files needs no executable. See Cppcheck#validate_environment!.
+ task :cppcheck_deps => [:directories, CPPCHECK_BUILD_PATH, CPPCHECK_ARTIFACTS_PATH] do
+   @ceedling[CPPCHECK_SYM].validate_environment!
++  @ceedling[:collectinator].confirm_entries
+ end
+ task :cppcheck => ['cppcheck:all']
+ 
+diff --git a/plugins/cppcheck/lib/cppcheck.rb b/plugins/cppcheck/lib/cppcheck.rb
+index 8e266215d..42cbbb080 100644
+--- a/plugins/cppcheck/lib/cppcheck.rb
++++ b/plugins/cppcheck/lib/cppcheck.rb
+@@ -32,9 +32,8 @@ class Cppcheck < Plugin
+ 
+     validate_fail_build_severities()
+ 
+-    @configurator.replace_flattened_config(
+-      collect_suppressions(@configurator.project_config_hash)
+-    )
++    # Collected the first time a cppcheck task asks
++    @configurator.replace_flattened_config( { collection_all_cppcheck: CollectedList.new( :collection_all_cppcheck, self ) } )
+ 
+     # Reports are built lazily by build_reports. Their constructors validate the
+     # tools they need, and TOOLS_CPPCHECK_HTMLREPORT is one of them. Building here
+@@ -58,6 +57,13 @@ class Cppcheck < Plugin
+     )
+   end
+ 
++  # What the lazy list asks
++  def list(_key)
++    return @suppressions ||= collect_suppressions( @configurator.project_config_hash )[:collection_all_cppcheck]
++  end
++
++  def edit(key) = yield( list( key ) )
++
+   def generate_reports()
+     using_project_file = !(@config[:project].nil? || @config[:project].empty?)
+     include_paths = using_project_file ? [] : COLLECTION_PATHS_INCLUDE
+diff --git a/plugins/dependencies/dependencies.rake b/plugins/dependencies/dependencies.rake
+index 9620a7221..cb7641b47 100644
+--- a/plugins/dependencies/dependencies.rake
++++ b/plugins/dependencies/dependencies.rake
+@@ -102,9 +102,6 @@ LIBRARIES_SYSTEM.concat( link_libraries[:names] ).uniq!
+ LIBRARIES_LINK_FILES ||= []
+ LIBRARIES_LINK_FILES.concat( link_libraries[:files] ).uniq!
+ 
+-# Add any artifact:include or :source folders to our release & test includes paths so linking and mocking work.
+-@ceedling[DEPENDENCIES_SYM].add_headers_and_sources()
+-
+ # Add tasks for building or cleaning ALL depencies
+ namespace DEPENDENCIES_SYM do
+   task_names = @ceedling[DEPENDENCIES_SYM].specs.map( &:task_name )
+diff --git a/plugins/dependencies/lib/dependencies.rb b/plugins/dependencies/lib/dependencies.rb
+index 3f0fb1e37..88e39d8ef 100644
+--- a/plugins/dependencies/lib/dependencies.rb
++++ b/plugins/dependencies/lib/dependencies.rb
+@@ -77,13 +77,13 @@ class Dependencies < Plugin
+       fetch_dependency( spec )
+       build_dependency( spec )
+     end
+-    add_headers_and_sources()
++    @ceedling[:collectinator].refresh
+   end
+ 
+   def fetch_if_required(key)
+     spec = spec_for( key )
+     environment_for( spec ).apply { fetch_dependency( spec ) }
+-    add_headers_and_sources()
++    @ceedling[:collectinator].refresh
+   end
+ 
+   # A fetched dependency's every working path goes, so a later fetch gets a fresh copy.
+@@ -141,21 +141,17 @@ class Dependencies < Plugin
+     }
+   end
+ 
+-  # Adds each dependency's include directories, headers, and sources to the collections
+-  # test and release builds search. Globs and source files are found on the disk, where a
+-  # fetch or a build may only now have put them, so each one calls this again.
+-  def add_headers_and_sources()
+-    cfg     = @ceedling[:configurator].project_config_hash
+-    headers = @specs.flat_map( &:include_files )
+-    # Each dependency's include directories beside its source directories
+-    found   = @specs.map { |spec| [spec.include_directories( path_collector ), spec.source_directories( path_collector )] }
+-
+-    add_search_directories( cfg, found )
+-    add_missing( cfg[:collection_all_headers], headers )
+-    add_missing( ((cfg[:files] ||= {})[:include] ||= []), headers )
+-
+-    sources = source_files( cfg, found.flat_map( &:last ) )
+-    SOURCE_COLLECTIONS.each { |collection| add_missing( cfg[collection], sources ) }
++  # What each dependency adds to the project's own paths. Globs expand each time Ceedling
++  # collects, so a directory that a fetch makes counts.
++  def path_entries
++    as_written = ->(glob) { [glob] }
++    return @specs.map do |spec|
++      # The release toolchain's list too, since a release tool may take it on its own
++      found = spec.include_directories( as_written )
++      { paths:   { include: found, release_toolchain_include: found },
++        files:   { include: spec.include_files },
++        sources: spec.source_directories( as_written ) }
++    end
+   end
+ 
+   ### Private ###
+diff --git a/plugins/gcov/gcov.rake b/plugins/gcov/gcov.rake
+index 5324a1daf..cfbac077e 100755
+--- a/plugins/gcov/gcov.rake
++++ b/plugins/gcov/gcov.rake
+@@ -50,49 +50,46 @@ namespace GCOV_SYM do
+ 
+   desc 'Run tests by matching regular expression pattern.'
+   task :pattern, [:regex] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    # Compile the user's pattern once rather than once per test in the collection
+-    pattern = Regexp.new( args.regex )
++      # Compile the user's pattern once rather than once per test in the collection
++      pattern = Regexp.new( args.regex )
+ 
+-    COLLECTION_ALL_TESTS.each do |test|
+-      matches << test if test.match?( pattern )
+-    end
++      COLLECTION_ALL_TESTS.each do |test|
++        matches << test if test.match?( pattern )
++      end
++      next matches unless matches.empty?
+ 
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke( tests:matches, context:GCOV_SYM, options:[:partial_originals] )
+-    else
+       @ceedling[:loginator].log("\nFound no tests matching pattern /#{args.regex}/.")
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context:GCOV_SYM, options:[:partial_originals] )
+   end
+ 
+   desc 'Run tests whose test path contains [dir] or [dir] substring.'
+   task :path, [:dir] => [:prepare] do |_t, args|
+-    matches = []
++    select = lambda do
++      matches = []
+ 
+-    COLLECTION_ALL_TESTS.each do |test|
+-      matches << test if File.dirname(test).include?(args.dir.tr('\\', '/'))
+-    end
++      COLLECTION_ALL_TESTS.each do |test|
++        matches << test if File.dirname(test).include?(args.dir.tr('\\', '/'))
++      end
++      next matches unless matches.empty?
+ 
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke( tests:matches, context:GCOV_SYM, options:[:partial_originals] )
+-    else
+       @ceedling[:loginator].log( 'Found no tests including the given path or path component', Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context:GCOV_SYM, options:[:partial_originals] )
+   end
+ 
+   # Use a rule to increase efficiency for large projects
+-  rule(/^#{GCOV_TASK_ROOT}\S+$/ => [ # gcov test tasks by regex
+-     proc do |task_name|
+-        # Any directory typed ahead of the name is kept. See TestTaskName.
+-        test = TestTaskName.test_name( task_name, root: GCOV_TASK_ROOT )
+-
+-        # Provide the filepath for the target test task back to the Rake task
+-        @ceedling[:file_finder].find_test_file_from_name( test )
+-     end
+-   ]) do |test|
++  rule(/^#{GCOV_TASK_ROOT}\S+$/) do |task|
++    name = TestTaskName.test_name( task.name, root: GCOV_TASK_ROOT )
++    # A tie stops here. A miss is looked for again once the hooks have run.
++    @ceedling[:file_finder].preview_test_file( name )
+     @ceedling[:rake_wrapper][:prepare].invoke
+-    @ceedling[:test_invoker].setup_and_invoke( tests:[test.source], context:GCOV_SYM, options:[:partial_originals] )
++    @ceedling[:test_invoker].setup_and_invoke( tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] }, context:GCOV_SYM, options:[:partial_originals] )
+   end
+ end
+ 
+diff --git a/plugins/gcov/lib/gcov.rb b/plugins/gcov/lib/gcov.rb
+index 7b34c1c13..4033ec47a 100755
+--- a/plugins/gcov/lib/gcov.rb
++++ b/plugins/gcov/lib/gcov.rb
+@@ -166,7 +166,7 @@ class Gcov < Plugin
+         filename     = File.basename(filepath)
+         object       = @file_path_utils.form_test_object_filepath( filepath, context:GCOV_SYM )
+         dependencies = @file_path_utils.form_test_dependencies_filepath( object, context:GCOV_SYM )
+-        search_paths = @configurator.collection_paths_include
++        search_paths = @configurator.collection_paths_include.to_a
+         # Defines and flags resolve as a tested source's do, against this source's filepath
+         defines      = @test_build_setup.context_defines( context:GCOV_SYM, filepath:filepath )
+ 
+diff --git a/plugins/report_tests_log_factory/lib/report_tests_log_factory.rb b/plugins/report_tests_log_factory/lib/report_tests_log_factory.rb
+index b5c3e8229..dee31398e 100644
+--- a/plugins/report_tests_log_factory/lib/report_tests_log_factory.rb
++++ b/plugins/report_tests_log_factory/lib/report_tests_log_factory.rb
+@@ -33,6 +33,7 @@ class ReportTestsLogFactory < Plugin
+     return if not @enabled
+ 
+     # Initialize a TestBuild entry for this test context
++    @earlier = @build_results[context]
+     @build_results[context] = TestBuild.new( [], timestamp_s, nil )
+   end
+ 
+@@ -57,6 +58,9 @@ class ReportTestsLogFactory < Plugin
+ 
+     @mutex.synchronize do
+       @build_results[context].end_time_s = timestamp_s if @build_results[context]
++      # Nothing was tested, so a report would only replace the last one with an empty one
++      @build_results[context] = @earlier unless @ceedling[:test_invoker].ran?
++      @build_results.compact!
+     end
+   end
+ 
+diff --git a/plugins/sanitize/sanitize.rake b/plugins/sanitize/sanitize.rake
+index 6963cd089..ec36e3a64 100644
+--- a/plugins/sanitize/sanitize.rake
++++ b/plugins/sanitize/sanitize.rake
+@@ -58,50 +58,43 @@ namespace SANITIZE_SYM do
+ 
+   desc "Run sanitized tests by matching regular expression pattern."
+   task :pattern, [:regex] => [:prepare, :sanitize_deps] do |_t, args|
+-    matches = []
+-    # Compile the user's pattern once rather than once per test in the collection
+-    pattern = Regexp.new( args.regex )
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if test.match?( pattern ) }
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke(
+-        tests: matches,
+-        context: SANITIZE_SYM,
+-        options: []
+-      )
+-    else
++    select = lambda do
++      matches = []
++      # Compile the user's pattern once rather than once per test in the collection
++      pattern = Regexp.new( args.regex )
++      COLLECTION_ALL_TESTS.each { |test| matches << test if test.match?( pattern ) }
++      next matches unless matches.empty?
++
+       @ceedling[:loginator].log( "Found no tests matching pattern /#{args.regex}/", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context: SANITIZE_SYM, options: [] )
+   end
+ 
+   desc "Run sanitized tests whose test path contains [dir] or [dir] substring."
+   task :path, [:dir] => [:prepare, :sanitize_deps] do |_t, args|
+-    matches = []
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr('\\', '/')) }
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke(
+-        tests: matches,
+-        context: SANITIZE_SYM,
+-        options: []
+-      )
+-    else
++    select = lambda do
++      matches = []
++      COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr('\\', '/')) }
++      next matches unless matches.empty?
++
+       @ceedling[:loginator].log( "Found no tests including the given path or path component", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context: SANITIZE_SYM, options: [] )
+   end
+ 
+ end
+ 
+ # Use a rule to handle dynamic per-file tasks: sanitize:foo → build and run foo with sanitizers
+-rule(/^#{SANITIZE_TASK_ROOT}\S+$/ => [
+-  proc do |task_name|
+-    # Any directory typed ahead of the name is kept. See TestTaskName.
+-    test = TestTaskName.test_name( task_name, root: SANITIZE_TASK_ROOT )
+-    @ceedling[:file_finder].find_test_file_from_name(test)
+-  end
+-]) do |test|
++rule(/^#{SANITIZE_TASK_ROOT}\S+$/) do |task|
++  name = TestTaskName.test_name( task.name, root: SANITIZE_TASK_ROOT )
++  # A tie stops here. A miss is looked for again once the hooks have run.
++  @ceedling[:file_finder].preview_test_file( name )
+   @ceedling[:rake_wrapper][:prepare].invoke
+   @ceedling[:rake_wrapper][:sanitize_deps].invoke
+   @ceedling[:test_invoker].setup_and_invoke(
+-    tests: [test.source],
++    tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] },
+     context: SANITIZE_SYM,
+     options: []
+   )
+diff --git a/plugins/valgrind/valgrind.rake b/plugins/valgrind/valgrind.rake
+index ace2d3f0c..c5ce0d54b 100644
+--- a/plugins/valgrind/valgrind.rake
++++ b/plugins/valgrind/valgrind.rake
+@@ -59,50 +59,43 @@ namespace VALGRIND_SYM do
+ 
+   desc "Run Valgrind tests by matching regular expression pattern."
+   task :pattern, [:regex] => [:prepare, :valgrind_deps] do |_t, args|
+-    matches = []
+-    # Compile the user's pattern once rather than once per test in the collection
+-    pattern = Regexp.new( args.regex )
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if test.match?( pattern ) }
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke(
+-        tests: matches,
+-        context: VALGRIND_SYM,
+-        options: []
+-      )
+-    else
++    select = lambda do
++      matches = []
++      # Compile the user's pattern once rather than once per test in the collection
++      pattern = Regexp.new( args.regex )
++      COLLECTION_ALL_TESTS.each { |test| matches << test if test.match?( pattern ) }
++      next matches unless matches.empty?
++
+       @ceedling[:loginator].log( "Found no tests matching pattern /#{args.regex}/", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context: VALGRIND_SYM, options: [] )
+   end
+ 
+   desc "Run Valgrind tests whose test path contains [dir] or [dir] substring."
+   task :path, [:dir] => [:prepare, :valgrind_deps] do |_t, args|
+-    matches = []
+-    COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr('\\', '/')) }
+-    if !matches.empty?
+-      @ceedling[:test_invoker].setup_and_invoke(
+-        tests: matches,
+-        context: VALGRIND_SYM,
+-        options: []
+-      )
+-    else
++    select = lambda do
++      matches = []
++      COLLECTION_ALL_TESTS.each { |test| matches << test if File.dirname(test).include?(args.dir.tr('\\', '/')) }
++      next matches unless matches.empty?
++
+       @ceedling[:loginator].log( "Found no tests including the given path or path component", Verbosity::ERRORS )
++      nil
+     end
++    @ceedling[:test_invoker].setup_and_invoke( tests: select, context: VALGRIND_SYM, options: [] )
+   end
+ 
+ end
+ 
+ # Use a rule to handle dynamic per-file tasks: valgrind:foo → build and run foo under Valgrind
+-rule(/^#{VALGRIND_TASK_ROOT}\S+$/ => [
+-  proc do |task_name|
+-    # Any directory typed ahead of the name is kept. See TestTaskName.
+-    test = TestTaskName.test_name( task_name, root: VALGRIND_TASK_ROOT )
+-    @ceedling[:file_finder].find_test_file_from_name(test)
+-  end
+-]) do |test|
++rule(/^#{VALGRIND_TASK_ROOT}\S+$/) do |task|
++  name = TestTaskName.test_name( task.name, root: VALGRIND_TASK_ROOT )
++  # A tie stops here. A miss is looked for again once the hooks have run.
++  @ceedling[:file_finder].preview_test_file( name )
+   @ceedling[:rake_wrapper][:prepare].invoke
+   @ceedling[:rake_wrapper][:valgrind_deps].invoke
+   @ceedling[:test_invoker].setup_and_invoke(
+-    tests: [test.source],
++    tests: -> { [@ceedling[:file_finder].find_test_file_from_name( name )] },
+     context: VALGRIND_SYM,
+     options: []
+   )

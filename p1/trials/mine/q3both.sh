@@ -1,0 +1,3 @@
+# q3both.sh <tree> <name> : q3's link projects, as they stand, for one tree
+S=/private/tmp/claude-501/s/105232821767/scratchpad; W=~/dev/ThrowTheSwitch/ceedling-cloud/paths-rearch/worktrees; export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+for p in source_alias board_link header_alias vendor_include named_test; do cd $S/q3/$p; for t in test:all release $([ $p = named_test ] && echo test:test_b); do rm -rf build; BUNDLE_GEMFILE=$W/p1-plan/Gemfile ruby $1/bin/ceedling $t > log 2>&1; x=$?; echo "$p $2 $t exit=$x $(grep -E ':PASS|:FAIL|EXCEPTION|Undefined sym|duplicate symbol|_uart|No such|Found no|Error' log | head -3 | cut -c1-170 | tr '\n' '|')"; done; done

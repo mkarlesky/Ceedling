@@ -1,0 +1,20 @@
+--- a/lib/ceedling/setupinator.rb
++++ b/lib/ceedling/setupinator.rb
+@@ -206,6 +206,7 @@
+     # Any other command, such as one that lists files, may run beside a build, whose list
+     # it leaves alone.
+     @configurator.collectinator.on_first_point = -> { publish_build_roots( app_cfg ) }
++    %i[test release].each { |f| @configurator.collectinator.build( f ) { @configurator.collectinator.point } }
+   end
+ 
+   def publish_build_roots(app_cfg)
+--- a/lib/ceedling/rakefile.rb
++++ b/lib/ceedling/rakefile.rb
+@@ -125,6 +125,7 @@
+ 
+   # From here on a read comes from a task
+   @ceedling[:collectinator].loaded
++  %i[test release].each { |f| @ceedling[:collectinator].build( f ) { @ceedling[:collectinator].point } }
+ rescue StandardError => ex
+   boom_handler( @ceedling[:loginator], ex )
+   exit(1)

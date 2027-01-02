@@ -1,0 +1,18 @@
+--- a/lib/ceedling/paths/collectinator.rb
++++ b/lib/ceedling/paths/collectinator.rb
+@@ -174,6 +174,7 @@
+     @loginator.lazy( Verbosity::DEBUG ) { "Collection point (#{family}): #{caller_locations.reject { |l| l.path.match?( /collectinator|lazy_collection|monitor|loginator/ ) }.first( 2 ).join( ' < ' )}" }
+     trace( family ) if ENV['CEEDLING_P1_TRACE']
+     first = @built.empty?
++    PATHS_LIBRARIES.freeze if first && defined?( PATHS_LIBRARIES )
+     set   = replay( gather( warn: :stop ) )
+     set.each_value { |list| list.each( &:freeze ); list.freeze }
+     @built[family] = set.freeze
+@@ -209,6 +210,7 @@
+   def gather(warn:)
+     check_entries( warn ) if warn
+     hash = @flattened.dup
++    hash[:paths_libraries] = PATHS_LIBRARIES if defined?( PATHS_LIBRARIES )
+     PATH_STEPS.each do |step|
+       hash.merge!( @configurator_builder.public_send( step, hash ) )
+       add_plugin_entries( hash ) if step == :expand_all_path_globs
